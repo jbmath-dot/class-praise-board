@@ -1499,7 +1499,7 @@ function renderAdminStudentsTab(panel, data) {
           <div style="display:grid;grid-template-columns:90px 1fr 110px;gap:8px;">
             <input id="newStuNum" class="input" type="number" min="1" placeholder="번호" required />
             <input id="newStuName" class="input" type="text" placeholder="이름" required />
-            <input id="newStuPin" class="input" type="text" maxlength="8" placeholder="PIN (자동)" />
+            <input id="newStuPin" class="input" type="text" maxlength="8" placeholder="PIN (8자리 자동)" />
           </div>
           <button class="btn btn-primary btn-sm" type="submit">학생 추가</button>
         </form>
@@ -1507,9 +1507,9 @@ function renderAdminStudentsTab(panel, data) {
 
       <section class="card">
         <h2 class="section-title" style="margin-bottom:6px;">학생 명단 일괄 등록</h2>
-        <p class="section-sub" style="margin-bottom:10px;">한 줄에 한 명씩 입력하세요. (예: <code>김철수</code> 또는 <code>1, 김철수, 1001</code>)</p>
+        <p class="section-sub" style="margin-bottom:10px;">한 줄에 한 명씩 입력하세요. PIN을 비워두면 <strong>8자리 난수</strong>가 자동 부여됩니다. (예: <code>김철수</code> 또는 <code>1, 김철수</code>)</p>
         <form id="bulkStudentForm" style="display:grid;gap:10px;">
-          <textarea id="bulkStuText" class="textarea" style="min-height:92px;" placeholder="1, 홍길동, 1001&#10;2, 김영희, 1002"></textarea>
+          <textarea id="bulkStuText" class="textarea" style="min-height:92px;" placeholder="1, 홍길동&#10;2, 김영희"></textarea>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;">
               <input id="bulkReplaceChk" type="checkbox" /> 기존 학생 명단 교체 (기존 메시지 포함 삭제)
@@ -1523,8 +1523,12 @@ function renderAdminStudentsTab(panel, data) {
     <section class="card">
       <div class="section-header">
         <div>
-          <h2 class="section-title">승인된 학생 명단 및 4자리 PIN (${data.students.length}명)</h2>
-          <p class="section-sub">학생들에게 본인 번호와 PIN을 안내해 주세요. (교사에게만 보입니다)</p>
+          <h2 class="section-title">승인된 학생 명단 및 접속 PIN (${data.students.length}명)</h2>
+          <p class="section-sub">학생들에게 본인 번호와 접속 PIN을 안내해 주세요. (교사에게만 보입니다)</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="regeneratePinsBtn" class="btn btn-warm btn-sm" type="button">전체 PIN 8자리 난수로 일괄 변경</button>
+          <button id="copyPinsBtn" class="btn btn-secondary btn-sm" type="button">PIN 목록 복사</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -1533,7 +1537,7 @@ function renderAdminStudentsTab(panel, data) {
             <tr>
               <th style="width:90px;">번호</th>
               <th>이름</th>
-              <th style="width:140px;">접속 PIN</th>
+              <th style="width:160px;">접속 PIN</th>
               <th style="width:160px;">관리</th>
             </tr>
           </thead>
@@ -1544,7 +1548,7 @@ function renderAdminStudentsTab(panel, data) {
                 <tr>
                   <td>${s.student_number}번</td>
                   <td><strong>${escapeHtml(s.name)}</strong></td>
-                  <td><code style="background:var(--bg-subtle);padding:3px 8px;border-radius:6px;font-size:13px;">${escapeHtml(s.pin)}</code></td>
+                  <td><code style="background:var(--bg-subtle);padding:3px 8px;border-radius:6px;font-size:13px;letter-spacing:0.06em;">${escapeHtml(s.pin)}</code></td>
                   <td>
                     <div style="display:flex;gap:6px;">
                       <button class="btn btn-secondary btn-sm edit-stu-btn" data-id="${s.id}" type="button">수정</button>
@@ -1560,6 +1564,28 @@ function renderAdminStudentsTab(panel, data) {
       </div>
     </section>
   `;
+
+  document.getElementById('regeneratePinsBtn')?.addEventListener('click', async () => {
+    if (!window.confirm(`전체 ${data.students.length}명의 접속 PIN을 모두 새로운 8자리 난수로 일괄 변경할까요?`)) return;
+    try {
+      const res = await api('/api/admin/students/regenerate-pins', { method: 'POST' });
+      showToast(`${res.updated}명의 PIN이 8자리 난수로 일괄 변경되었습니다!`, 'success');
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('copyPinsBtn')?.addEventListener('click', async () => {
+    const lines = data.students.map((s) => `${s.student_number}번\t${s.name}\t${s.pin}`).join('\n');
+    try {
+      await navigator.clipboard.writeText(lines);
+      showToast('번호·이름·PIN 목록이 복사되었습니다! (엑셀이나 메모장에 바로 붙여넣기 가능)', 'success');
+    } catch {
+      showToast('클립보드 복사를 지원하지 않는 환경입니다.', 'error');
+    }
+  });
 
   document.getElementById('approveAllBtn')?.addEventListener('click', async () => {
     try {
@@ -1903,8 +1929,8 @@ function renderAuthModalBody() {
           </div>
         </div>
         <div>
-          <label for="studentPinInput" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">2. 4자리 PIN 입력</label>
-          <input id="studentPinInput" class="input" type="password" inputmode="numeric" maxlength="8" placeholder="예: 1001" required />
+          <label for="studentPinInput" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">2. 접속 PIN 입력</label>
+          <input id="studentPinInput" class="input" type="password" inputmode="numeric" maxlength="8" placeholder="선생님이 안내한 숫자 PIN 입력" required />
         </div>
         <button class="btn btn-primary" type="submit">학생 로그인</button>
       </form>

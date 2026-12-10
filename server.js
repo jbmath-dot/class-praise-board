@@ -500,16 +500,28 @@ app.patch('/api/admin/settings', requireTeacher, (req, res) => {
   });
 });
 
+function generateRandomPin8(usedSet = new Set()) {
+  for (let i = 0; i < 100; i++) {
+    const pin = String(crypto.randomInt(10000000, 100000000));
+    if (!usedSet.has(pin)) {
+      usedSet.add(pin);
+      return pin;
+    }
+  }
+  return String(crypto.randomInt(10000000, 100000000));
+}
+
 app.post('/api/admin/students', requireTeacher, (req, res) => {
   const { studentNumber, name, pin } = req.body || {};
   if (!studentNumber || !name || !String(name).trim()) {
     return res.status(400).json({ error: '번호와 이름을 입력해 주세요.' });
   }
   const num = Number(studentNumber);
+  const existingPins = new Set(db.prepare('SELECT pin FROM students').all().map((r) => r.pin));
   const finalPin =
     pin && String(pin).trim().length >= 4
       ? String(pin).trim()
-      : String(1000 + num).slice(-4);
+      : generateRandomPin8(existingPins);
 
   const info = db
     .prepare('INSERT INTO students (student_number, name, pin) VALUES (?, ?, ?)')
@@ -526,6 +538,10 @@ app.post('/api/admin/students/bulk', requireTeacher, (req, res) => {
   if (!Array.isArray(lines) || lines.length === 0) {
     return res.status(400).json({ error: '등록할 학생 명단을 입력해 주세요.' });
   }
+
+  const usedPins = replaceExisting
+    ? new Set()
+    : new Set(db.prepare('SELECT pin FROM students').all().map((r) => r.pin));
 
   const parsed = [];
   let autoNum = 1;
@@ -564,7 +580,8 @@ app.post('/api/admin/students/bulk', requireTeacher, (req, res) => {
     }
 
     autoNum = Math.max(autoNum + 1, number + 1);
-    const finalPin = pin && pin.length >= 4 ? pin : String(1000 + number).slice(-4);
+    const finalPin = pin && pin.length >= 4 ? pin : generateRandomPin8(usedPins);
+    usedPins.add(finalPin);
     if (name) {
       parsed.push({ number, name, pin: finalPin });
     }
@@ -587,6 +604,20 @@ app.post('/api/admin/students/bulk', requireTeacher, (req, res) => {
   tx();
 
   res.status(201).json({ ok: true, added: parsed.length });
+});
+
+app.post('/api/admin/students/regenerate-pins', requireTeacher, (req, res) => {
+  const students = db.prepare('SELECT id FROM students ORDER BY student_number ASC, id ASC').all();
+  const usedPins = new Set();
+  const stmt = db.prepare('UPDATE students SET pin = ? WHERE id = ?');
+  const tx = db.transaction(() => {
+    for (const s of students) {
+      const newPin = generateRandomPin8(usedPins);
+      stmt.run(newPin, s.id);
+    }
+  });
+  tx();
+  res.json({ ok: true, updated: students.length });
 });
 
 app.put('/api/admin/students/:id', requireTeacher, (req, res) => {
