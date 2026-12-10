@@ -68,12 +68,30 @@ app.get('/api/bootstrap', (req, res) => {
   const settings = getSettings();
   const session = getSession(req);
 
+  // 비로그인 상태에서는 학생 이름/메시지를 절대 노출하지 않고, 로그인용 출석 번호 목록만 제공
+  if (!session) {
+    const numberRows = db
+      .prepare("SELECT DISTINCT student_number FROM students WHERE status = 'approved' ORDER BY student_number ASC")
+      .all();
+    return res.json({
+      settings: {
+        className: settings.className,
+        isPublic: settings.isPublic,
+        allowWriting: settings.allowWriting,
+      },
+      topics: TOPICS,
+      session: null,
+      students: [],
+      studentNumbers: numberRows.map((r) => r.student_number),
+    });
+  }
+
   const students = db
     .prepare("SELECT id, student_number, name FROM students WHERE status = 'approved' ORDER BY student_number ASC, id ASC")
     .all();
 
   let myWrittenMap = {};
-  if (session && session.role === 'student') {
+  if (session.role === 'student') {
     const rows = db
       .prepare('SELECT recipient_id, topic FROM messages WHERE author_id = ?')
       .all(session.studentId);
@@ -85,7 +103,7 @@ app.get('/api/bootstrap', (req, res) => {
 
   // 공개 모드이거나 교사인 경우 학생별 공개(ON) 메시지 개수 표시
   let visibleCountMap = {};
-  if (settings.isPublic || (session && session.role === 'teacher')) {
+  if (settings.isPublic || session.role === 'teacher') {
     const rows = db
       .prepare('SELECT recipient_id, COUNT(*) AS cnt FROM messages WHERE is_visible = 1 GROUP BY recipient_id')
       .all();
@@ -101,11 +119,10 @@ app.get('/api/bootstrap', (req, res) => {
       allowWriting: settings.allowWriting,
     },
     topics: TOPICS,
-    session: session
-      ? session.role === 'teacher'
+    session:
+      session.role === 'teacher'
         ? { role: 'teacher' }
-        : { role: 'student', student: session.student }
-      : null,
+        : { role: 'student', student: session.student },
     students: students.map((s) => ({
       ...s,
       myTopics: myWrittenMap[s.id] || [],
@@ -152,23 +169,25 @@ app.post('/api/auth/student-register', (req, res) => {
 });
 
 app.post('/api/auth/student-login', (req, res) => {
-  const { studentId, pin } = req.body || {};
-  if (!studentId || !pin) {
-    return res.status(400).json({ error: '이름과 4자리 PIN을 입력해 주세요.' });
+  const { studentNumber, pin } = req.body || {};
+  const num = Number(studentNumber);
+  const trimmedPin = String(pin || '').trim();
+
+  if (!num || !trimmedPin) {
+    return res.status(400).json({ error: '출석 번호를 선택하고 접속 PIN을 입력해 주세요.' });
   }
 
-  const student = db
-    .prepare('SELECT id, student_number, name, pin, status FROM students WHERE id = ?')
-    .get(Number(studentId));
+  const matches = db
+    .prepare('SELECT id, student_number, name, pin, status FROM students WHERE student_number = ?')
+    .all(num);
+
+  const student = matches.find((s) => String(s.pin).trim() === trimmedPin);
 
   if (!student) {
-    return res.status(404).json({ error: '학생 정보를 찾을 수 없습니다.' });
+    return res.status(401).json({ error: '출석 번호 또는 접속 PIN이 일치하지 않습니다.' });
   }
   if (student.status === 'pending') {
     return res.status(403).json({ error: '선생님의 이용 승인을 기다리고 있어요. 승인 후 로그인해 주세요.' });
-  }
-  if (String(student.pin).trim() !== String(pin).trim()) {
-    return res.status(401).json({ error: 'PIN 번호가 일치하지 않습니다. 다시 확인해 주세요.' });
   }
 
   const sid = createSession({ role: 'student', studentId: student.id });
@@ -199,13 +218,18 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 // ==========================================
-// 학생별 페이지 & 작성 API
+// 학생별 페이지 & 작성 API (로그인 필수)
 // ==========================================
 
 app.get('/api/students/:id/board', (req, res) => {
+  const session = getSession(req);
+  if (!session) {
+    return res.status(401).json({ error: '로그인한 학급 구성원만 열람할 수 있습니다.' });
+  }
+
   const recipientId = Number(req.params.id);
   const student = db
-    .prepare('SELECT id, student_number, name FROM students WHERE id = ?')
+    .prepare("SELECT id, student_number, name FROM students WHERE id = ? AND status = 'approved'")
     .get(recipientId);
 
   if (!student) {
@@ -213,9 +237,8 @@ app.get('/api/students/:id/board', (req, res) => {
   }
 
   const settings = getSettings();
-  const session = getSession(req);
-  const isTeacher = session && session.role === 'teacher';
-  const isStudent = session && session.role === 'student';
+  const isTeacher = session.role === 'teacher';
+  const isStudent = session.role === 'student';
 
   // 공개 보드 메시지: 공개 모드가 켜져 있거나 교사인 경우에만 ON(is_visible = 1) 메시지 반환
   let publicMessages = [];

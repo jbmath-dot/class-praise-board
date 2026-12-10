@@ -15,6 +15,7 @@ const state = {
   topics: [],
   session: null,
   students: [],
+  studentNumbers: [],
   studentBoard: null,
   myMessages: [],
   admin: {
@@ -29,7 +30,7 @@ const state = {
     },
   },
   authModalTab: 'student',
-  authSelectedStudentId: null,
+  authSelectedNumber: null,
 };
 
 // ==========================================================
@@ -110,7 +111,11 @@ async function loadBootstrap() {
   state.settings = data.settings;
   state.topics = data.topics;
   state.session = data.session;
-  state.students = data.students;
+  state.students = data.students || [];
+  state.studentNumbers = data.studentNumbers || state.students.map((s) => s.student_number);
+  if (!state.authSelectedNumber && state.studentNumbers.length > 0) {
+    state.authSelectedNumber = state.studentNumbers[0];
+  }
   renderHeader();
 }
 
@@ -152,12 +157,12 @@ async function navigate(view, params = {}) {
 
   try {
     await loadBootstrap();
-    if (view === 'student' && state.selectedStudentId) {
-      await loadStudentBoard(state.selectedStudentId);
-    } else if (view === 'my-messages') {
-      await loadMyMessages();
-    } else if (view === 'admin') {
-      if (state.session && state.session.role === 'teacher') {
+    if (state.session) {
+      if (view === 'student' && state.selectedStudentId) {
+        await loadStudentBoard(state.selectedStudentId);
+      } else if (view === 'my-messages') {
+        await loadMyMessages();
+      } else if (view === 'admin' && state.session.role === 'teacher') {
         await loadAdminOverview();
       }
     }
@@ -176,13 +181,24 @@ function renderHeader() {
   document.getElementById('headerClassName').textContent = state.settings.className;
   document.title = `${state.settings.className} — 온라인 학급 교류 프로그램`;
 
+  const mainNav = document.querySelector('.main-nav');
   const badge = document.getElementById('statusBadge');
+
+  // 비로그인 상태에서는 상단 메뉴와 상태 배지를 숨김 (학생 정보 및 내부 구조 비공개)
+  if (!state.session) {
+    mainNav?.classList.add('hidden');
+    badge?.classList.add('hidden');
+  } else {
+    mainNav?.classList.remove('hidden');
+    badge?.classList.remove('hidden');
+  }
+
   if (state.settings.isPublic) {
     badge.textContent = '칭찬 보드 공개 중';
-    badge.className = 'status-badge status-public';
+    badge.className = `status-badge status-public ${!state.session ? 'hidden' : ''}`;
   } else {
     badge.textContent = state.settings.allowWriting ? '작성 기간 (비공개)' : '검수 대기 중 (비공개)';
-    badge.className = 'status-badge status-private';
+    badge.className = `status-badge status-private ${!state.session ? 'hidden' : ''}`;
   }
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
@@ -194,10 +210,7 @@ function renderHeader() {
 
   const authArea = document.getElementById('authArea');
   if (!state.session) {
-    authArea.innerHTML = `
-      <button id="openLoginBtn" class="btn btn-primary btn-sm" type="button">로그인</button>
-    `;
-    document.getElementById('openLoginBtn').addEventListener('click', () => openAuthModal('student'));
+    authArea.innerHTML = '';
   } else if (state.session.role === 'student') {
     const s = state.session.student;
     authArea.innerHTML = `
@@ -218,6 +231,7 @@ async function handleLogout() {
   try {
     await api('/api/auth/logout', { method: 'POST' });
     state.session = null;
+    state.students = [];
     state.writeRecipientId = null;
     state.writeTopicId = null;
     showToast('로그아웃되었습니다.');
@@ -234,6 +248,13 @@ async function handleLogout() {
 function render() {
   renderHeader();
   const main = document.getElementById('mainContent');
+
+  // 비로그인 상태에서는 모든 콘텐츠를 숨기고 전용 로그인 게이트만 표시
+  if (!state.session) {
+    renderLoginGateView(main);
+    return;
+  }
+
   if (state.view === 'home') {
     renderHomeView(main);
   } else if (state.view === 'student') {
@@ -245,6 +266,55 @@ function render() {
   } else if (state.view === 'admin') {
     renderAdminView(main);
   }
+}
+
+// ==========================================================
+// 0. 비로그인 전용 게이트 (학생 이름 일절 비노출, 번호만 선택)
+// ==========================================================
+
+function renderLoginGateView(container) {
+  const tab = state.authModalTab || 'student';
+  const numbers = state.studentNumbers || [];
+  if (!state.authSelectedNumber && numbers.length > 0) {
+    state.authSelectedNumber = numbers[0];
+  }
+
+  container.innerHTML = `
+    <div style="max-width:480px;margin:28px auto 0;">
+      <section class="card" style="padding:0;overflow:hidden;box-shadow:var(--shadow-md);">
+        <div style="padding:26px 24px 18px;text-align:center;border-bottom:1px solid var(--border);background:var(--bg-subtle);">
+          <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:4px;">${escapeHtml(state.settings.className)}</div>
+          <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:-0.02em;">우리 반 칭찬 보드</h1>
+          <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);">
+            학급 구성원 보호를 위해 로그인 후 이용할 수 있습니다.
+          </p>
+        </div>
+
+        <div class="modal-tabs" role="tablist">
+          <button id="gateTabStudent" class="modal-tab ${tab === 'student' ? 'active' : ''}" type="button">학생 로그인</button>
+          <button id="gateTabRegister" class="modal-tab ${tab === 'register' ? 'active' : ''}" type="button">이용신청</button>
+          <button id="gateTabTeacher" class="modal-tab ${tab === 'teacher' ? 'active' : ''}" type="button">교사 로그인</button>
+        </div>
+
+        <div id="gateTabBody" style="padding:22px 24px 26px;"></div>
+      </section>
+    </div>
+  `;
+
+  document.getElementById('gateTabStudent').addEventListener('click', () => {
+    state.authModalTab = 'student';
+    renderLoginGateView(container);
+  });
+  document.getElementById('gateTabRegister').addEventListener('click', () => {
+    state.authModalTab = 'register';
+    renderLoginGateView(container);
+  });
+  document.getElementById('gateTabTeacher').addEventListener('click', () => {
+    state.authModalTab = 'teacher';
+    renderLoginGateView(container);
+  });
+
+  renderAuthFormInto(document.getElementById('gateTabBody'), tab, false);
 }
 
 // ==========================================================
@@ -1887,8 +1957,8 @@ async function handleBulkPrint() {
 
 function openAuthModal(tab = 'student') {
   state.authModalTab = tab;
-  if (!state.authSelectedStudentId && state.students.length > 0) {
-    state.authSelectedStudentId = state.students[0].id;
+  if (!state.authSelectedNumber && state.studentNumbers.length > 0) {
+    state.authSelectedNumber = state.studentNumbers[0];
   }
   const modal = document.getElementById('authModal');
   modal.classList.remove('hidden');
@@ -1906,130 +1976,139 @@ function renderAuthModalBody() {
   document.getElementById('tabTeacherLogin').classList.toggle('active', tab === 'teacher');
 
   const body = document.getElementById('authModalBody');
+  renderAuthFormInto(body, tab, true);
+}
+
+function renderAuthFormInto(body, tab, isModal) {
+  const numbers = state.studentNumbers || [];
+  if (!state.authSelectedNumber && numbers.length > 0) {
+    state.authSelectedNumber = numbers[0];
+  }
+
   if (tab === 'student') {
     body.innerHTML = `
-      <form id="studentLoginForm" style="display:grid;gap:14px;">
+      <form class="student-login-form" style="display:grid;gap:15px;">
         <div>
-          <label style="display:block;font-size:13px;font-weight:700;margin-bottom:8px;">1. 본인 이름 선택</label>
-          <div class="friend-btn-grid" id="modalStudentGrid" style="max-height:190px;overflow-y:auto;padding:2px;">
-            ${state.students
-              .map(
-                (s) => `
-                <button
-                  type="button"
-                  class="choice-btn ${s.id === state.authSelectedStudentId ? 'selected' : ''}"
-                  data-student-id="${s.id}"
-                  style="padding:7px 11px;font-size:13px;"
-                >
-                  ${s.student_number}번 ${escapeHtml(s.name)}
-                </button>
-              `
-              )
-              .join('')}
-          </div>
+          <label style="display:block;font-size:13px;font-weight:700;margin-bottom:8px;">1. 본인 출석 번호 선택</label>
+          ${
+            numbers.length === 0
+              ? `<p style="margin:0;font-size:13px;color:var(--ink-muted);">등록된 번호가 없습니다. 먼저 [이용신청]을 해 주세요.</p>`
+              : `<div class="friend-btn-grid number-btn-grid" style="max-height:210px;overflow-y:auto;padding:2px;">
+                  ${numbers
+                    .map(
+                      (num) => `
+                      <button
+                        type="button"
+                        class="choice-btn ${num === state.authSelectedNumber ? 'selected' : ''}"
+                        data-student-number="${num}"
+                        style="min-width:64px;justify-content:center;padding:8px 10px;font-size:13.5px;"
+                      >
+                        ${num}번
+                      </button>
+                    `
+                    )
+                    .join('')}
+                </div>`
+          }
         </div>
         <div>
-          <label for="studentPinInput" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">2. 접속 PIN 입력</label>
-          <input id="studentPinInput" class="input" type="password" inputmode="numeric" maxlength="8" placeholder="선생님이 안내한 숫자 PIN 입력" required />
+          <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">2. 접속 PIN 입력</label>
+          <input class="input student-pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="선생님이 안내한 숫자 PIN 입력" required />
         </div>
-        <button class="btn btn-primary" type="submit">학생 로그인</button>
+        <button class="btn btn-primary" type="submit" ${numbers.length === 0 ? 'disabled' : ''}>학생 로그인</button>
       </form>
       <div class="demo-hint">
-        목록에 이름이 없나요? 위 <strong>[이용신청]</strong> 탭에서 번호·이름·PIN을 입력해 신청하면 선생님 승인 후 로그인할 수 있습니다.
+        아직 등록되지 않았나요? 위 <strong>[이용신청]</strong> 탭에서 번호·이름·PIN을 입력해 신청하면 선생님 승인 후 로그인할 수 있습니다.
       </div>
     `;
 
-    body.querySelectorAll('#modalStudentGrid .choice-btn').forEach((btn) => {
+    body.querySelectorAll('.number-btn-grid .choice-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.authSelectedStudentId = Number(btn.dataset.studentId);
-        body.querySelectorAll('#modalStudentGrid .choice-btn').forEach((b) => {
-          b.classList.toggle('selected', Number(b.dataset.studentId) === state.authSelectedStudentId);
+        state.authSelectedNumber = Number(btn.dataset.studentNumber);
+        body.querySelectorAll('.number-btn-grid .choice-btn').forEach((b) => {
+          b.classList.toggle('selected', Number(b.dataset.studentNumber) === state.authSelectedNumber);
         });
-        document.getElementById('studentPinInput').focus();
+        body.querySelector('.student-pin-input')?.focus();
       });
     });
 
-    document.getElementById('studentLoginForm').addEventListener('submit', async (e) => {
+    body.querySelector('.student-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        const pin = document.getElementById('studentPinInput').value;
+        const pin = body.querySelector('.student-pin-input').value;
         const res = await api('/api/auth/student-login', {
           method: 'POST',
-          body: { studentId: state.authSelectedStudentId, pin },
+          body: { studentNumber: state.authSelectedNumber, pin },
         });
-        closeAuthModal();
+        if (isModal) closeAuthModal();
         showToast(`${res.student.name} 학생, 환영해요!`, 'success');
-        await navigate(state.view === 'admin' ? 'home' : state.view, {
-          studentId: state.selectedStudentId,
-        });
+        await navigate('home');
       } catch (err) {
         showToast(err.message, 'error');
       }
     });
   } else if (tab === 'register') {
     body.innerHTML = `
-      <form id="studentRegisterForm" style="display:grid;gap:13px;">
+      <form class="student-register-form" style="display:grid;gap:13px;">
         <div style="display:grid;grid-template-columns:100px 1fr;gap:10px;">
           <div>
-            <label for="regNumber" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">출석 번호</label>
-            <input id="regNumber" class="input" type="number" min="1" max="99" placeholder="예: 9" required />
+            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">출석 번호</label>
+            <input class="input reg-number" type="number" min="1" max="99" placeholder="예: 1" required />
           </div>
           <div>
-            <label for="regName" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">본인 이름</label>
-            <input id="regName" class="input" type="text" placeholder="예: 홍길동" required />
+            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">본인 이름</label>
+            <input class="input reg-name" type="text" placeholder="예: 홍길동" required />
           </div>
         </div>
         <div>
-          <label for="regPin" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">사용할 4자리 PIN (숫자 4~8자리)</label>
-          <input id="regPin" class="input" type="password" inputmode="numeric" minlength="4" maxlength="8" placeholder="기억하기 쉬운 숫자 4자리" required />
+          <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">사용할 접속 PIN (숫자 4~8자리)</label>
+          <input class="input reg-pin" type="password" inputmode="numeric" minlength="4" maxlength="8" placeholder="숫자 4~8자리 입력" required />
         </div>
         <button class="btn btn-primary" type="submit">이용신청 제출하기</button>
       </form>
       <div class="demo-hint">
-        <strong>이용 안내:</strong> 신청서를 제출하면 선생님의 대시보드에 승인 대기로 표시됩니다. 선생님이 <strong>승인</strong>을 누르면 바로 로그인하여 칭찬을 남길 수 있어요!
+        <strong>이용 안내:</strong> 신청서를 제출하면 선생님이 확인 후 승인합니다. 승인되면 본인 <strong>출석 번호와 PIN</strong>으로 로그인할 수 있어요!
       </div>
     `;
 
-    document.getElementById('studentRegisterForm').addEventListener('submit', async (e) => {
+    body.querySelector('.student-register-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         const res = await api('/api/auth/student-register', {
           method: 'POST',
           body: {
-            studentNumber: Number(document.getElementById('regNumber').value),
-            name: document.getElementById('regName').value,
-            pin: document.getElementById('regPin').value,
+            studentNumber: Number(body.querySelector('.reg-number').value),
+            name: body.querySelector('.reg-name').value,
+            pin: body.querySelector('.reg-pin').value,
           },
         });
         showToast(res.message, 'success');
-        closeAuthModal();
+        e.target.reset();
+        if (isModal) closeAuthModal();
       } catch (err) {
         showToast(err.message, 'error');
       }
     });
   } else {
     body.innerHTML = `
-      <form id="teacherLoginForm" style="display:grid;gap:14px;">
+      <form class="teacher-login-form" style="display:grid;gap:14px;">
         <div>
-          <label for="teacherPwInput" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">교사(관리자) 비밀번호</label>
-          <input id="teacherPwInput" class="input" type="password" placeholder="비밀번호를 입력하세요" required />
+          <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">교사(관리자) 비밀번호</label>
+          <input class="input teacher-pw-input" type="password" placeholder="교사 비밀번호를 입력하세요" required />
         </div>
         <button class="btn btn-warm" type="submit">교사 대시보드 로그인</button>
       </form>
-      <div class="demo-hint">
-        <strong>초기 비밀번호:</strong> <code>1234</code> (로그인 후 '학급 설정' 탭에서 언제든 변경할 수 있습니다.)
-      </div>
     `;
 
-    document.getElementById('teacherLoginForm').addEventListener('submit', async (e) => {
+    body.querySelector('.teacher-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        const password = document.getElementById('teacherPwInput').value;
+        const password = body.querySelector('.teacher-pw-input').value;
         await api('/api/auth/teacher-login', {
           method: 'POST',
           body: { password },
         });
-        closeAuthModal();
+        if (isModal) closeAuthModal();
         showToast('교사 모드로 로그인되었습니다.', 'success');
         await navigate('admin');
       } catch (err) {
