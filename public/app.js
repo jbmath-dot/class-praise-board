@@ -1,0 +1,2052 @@
+/* ==========================================================
+   우리 반 칭찬 보드 — 프론트엔드 애플리케이션
+   ========================================================== */
+
+const state = {
+  view: 'home', // 'home' | 'student' | 'write' | 'my-messages' | 'admin'
+  selectedStudentId: null,
+  writeRecipientId: null,
+  writeTopicId: null,
+  settings: {
+    className: '우리 반 칭찬 보드',
+    isPublic: false,
+    allowWriting: true,
+  },
+  topics: [],
+  session: null,
+  students: [],
+  studentBoard: null,
+  myMessages: [],
+  admin: {
+    tab: 'moderation', // 'moderation' | 'matrix' | 'students' | 'settings'
+    data: null,
+    filters: {
+      recipientId: '',
+      authorId: '',
+      topic: '',
+      visibility: 'all', // 'all' | 'on' | 'off'
+      query: '',
+    },
+  },
+  authModalTab: 'student',
+  authSelectedStudentId: null,
+};
+
+// ==========================================================
+// 유틸리티
+// ==========================================================
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getTopicById(topicId) {
+  return state.topics.find((t) => t.id === topicId) || {
+    id: topicId,
+    label: topicId,
+    shortLabel: topicId,
+    color: 'yellow',
+  };
+}
+
+// 결정론적 의사난수: 같은 메시지는 항상 같은 자연스러운 각도/오프셋 유지
+function getNoteJitter(seedId, index) {
+  const s = (Number(seedId) || 1) * 2654435761 + (index + 1) * 1597334677;
+  const r1 = ((s >>> 0) % 1000) / 1000;
+  const r2 = (((s * 31) >>> 0) % 1000) / 1000;
+  const r3 = (((s * 97) >>> 0) % 1000) / 1000;
+  const r4 = (((s * 53) >>> 0) % 1000) / 1000;
+
+  // 인접한 카드끼리 반대 방향으로 살짝 기울어지도록 분산 (-3.2deg ~ +3.2deg)
+  const sign = index % 2 === 0 ? 1 : -1;
+  const rot = (sign * (0.9 + r1 * 2.3)).toFixed(2);
+  const tx = ((r2 - 0.5) * 12).toFixed(1);
+  const ty = ((r3 - 0.5) * 10).toFixed(1);
+  const tapeRot = ((r4 - 0.5) * 9).toFixed(2);
+
+  return { rot, tx, ty, tapeRot };
+}
+
+function showToast(message, type = 'default') {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast ${type === 'error' ? 'toast-error' : type === 'success' ? 'toast-success' : ''}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 2800);
+}
+
+async function api(url, options = {}) {
+  const config = {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  };
+  if (config.body && typeof config.body !== 'string') {
+    config.body = JSON.stringify(config.body);
+  }
+  const res = await fetch(url, config);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || '요청을 처리하지 못했습니다.');
+  }
+  return data;
+}
+
+// ==========================================================
+// 데이터 로딩
+// ==========================================================
+
+async function loadBootstrap() {
+  const data = await api('/api/bootstrap');
+  state.settings = data.settings;
+  state.topics = data.topics;
+  state.session = data.session;
+  state.students = data.students;
+  renderHeader();
+}
+
+async function loadStudentBoard(studentId) {
+  state.selectedStudentId = Number(studentId);
+  state.studentBoard = await api(`/api/students/${studentId}/board`);
+}
+
+async function loadMyMessages() {
+  if (!state.session || state.session.role !== 'student') {
+    state.myMessages = [];
+    return;
+  }
+  const data = await api('/api/my-messages');
+  state.myMessages = data.messages;
+}
+
+async function loadAdminOverview() {
+  if (!state.session || state.session.role !== 'teacher') {
+    state.admin.data = null;
+    return;
+  }
+  state.admin.data = await api('/api/admin/overview');
+}
+
+// ==========================================================
+// 네비게이션
+// ==========================================================
+
+async function navigate(view, params = {}) {
+  state.view = view;
+  if (params.studentId) {
+    state.selectedStudentId = Number(params.studentId);
+  }
+  if (params.recipientId) {
+    state.writeRecipientId = Number(params.recipientId);
+    state.writeTopicId = null;
+  }
+
+  try {
+    await loadBootstrap();
+    if (view === 'student' && state.selectedStudentId) {
+      await loadStudentBoard(state.selectedStudentId);
+    } else if (view === 'my-messages') {
+      await loadMyMessages();
+    } else if (view === 'admin') {
+      if (state.session && state.session.role === 'teacher') {
+        await loadAdminOverview();
+      }
+    }
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ==========================================================
+// 헤더 렌더링
+// ==========================================================
+
+function renderHeader() {
+  document.getElementById('headerClassName').textContent = state.settings.className;
+  document.title = `${state.settings.className} — 온라인 학급 교류 프로그램`;
+
+  const badge = document.getElementById('statusBadge');
+  if (state.settings.isPublic) {
+    badge.textContent = '칭찬 보드 공개 중';
+    badge.className = 'status-badge status-public';
+  } else {
+    badge.textContent = state.settings.allowWriting ? '작성 기간 (비공개)' : '검수 대기 중 (비공개)';
+    badge.className = 'status-badge status-private';
+  }
+
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    const isActive =
+      btn.dataset.view === state.view ||
+      (state.view === 'student' && btn.dataset.view === 'home');
+    btn.classList.toggle('active', isActive);
+  });
+
+  const authArea = document.getElementById('authArea');
+  if (!state.session) {
+    authArea.innerHTML = `
+      <button id="openLoginBtn" class="btn btn-primary btn-sm" type="button">로그인</button>
+    `;
+    document.getElementById('openLoginBtn').addEventListener('click', () => openAuthModal('student'));
+  } else if (state.session.role === 'student') {
+    const s = state.session.student;
+    authArea.innerHTML = `
+      <span class="user-pill">${s.student_number}번 ${escapeHtml(s.name)}</span>
+      <button id="logoutBtn" class="btn btn-secondary btn-sm" type="button">로그아웃</button>
+    `;
+    document.getElementById('logoutBtn').addEventListener('click', handleLogout);
+  } else if (state.session.role === 'teacher') {
+    authArea.innerHTML = `
+      <span class="user-pill teacher-pill">교사 모드</span>
+      <button id="logoutBtn" class="btn btn-secondary btn-sm" type="button">로그아웃</button>
+    `;
+    document.getElementById('logoutBtn').addEventListener('click', handleLogout);
+  }
+}
+
+async function handleLogout() {
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+    state.session = null;
+    state.writeRecipientId = null;
+    state.writeTopicId = null;
+    showToast('로그아웃되었습니다.');
+    await navigate('home');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ==========================================================
+// 메인 뷰 라우터
+// ==========================================================
+
+function render() {
+  renderHeader();
+  const main = document.getElementById('mainContent');
+  if (state.view === 'home') {
+    renderHomeView(main);
+  } else if (state.view === 'student') {
+    renderStudentView(main);
+  } else if (state.view === 'write') {
+    renderWriteView(main);
+  } else if (state.view === 'my-messages') {
+    renderMyMessagesView(main);
+  } else if (state.view === 'admin') {
+    renderAdminView(main);
+  }
+}
+
+// ==========================================================
+// 1. 초기 페이지 (학생별 페이지 선택)
+// ==========================================================
+
+function renderHomeView(container) {
+  const isStudent = state.session && state.session.role === 'student';
+  const isTeacher = state.session && state.session.role === 'teacher';
+  const myId = isStudent ? state.session.student.id : null;
+
+  const totalFriends = isStudent ? Math.max(0, state.students.length - 1) : state.students.length;
+  const writtenFriendsCount = isStudent
+    ? state.students.filter((s) => s.id !== myId && s.myTopics.length > 0).length
+    : 0;
+
+  container.innerHTML = `
+    <section class="hero-banner">
+      <div>
+        <h1 class="hero-title">${escapeHtml(state.settings.className)} 칭찬 보드</h1>
+        <p class="hero-desc">
+          ${
+            state.settings.isPublic
+              ? '선생님의 검수를 마친 따뜻한 포스트잇들이 공개되었어요! 친구의 이름을 눌러 칭찬 보드를 확인하고 인쇄해 보세요.'
+              : '한 해 동안 함께한 친구들에게 따뜻한 칭찬과 고마움을 남겨 보세요. 작성한 글은 선생님 확인 후 함께 공개됩니다.'
+          }
+        </p>
+      </div>
+      <div class="hero-actions">
+        ${
+          !state.session
+            ? `<button id="heroStudentLogin" class="btn btn-primary" type="button">학생 로그인하고 칭찬 쓰기</button>
+               <button id="heroTeacherLogin" class="btn btn-secondary" type="button">교사 대시보드</button>`
+            : isStudent
+              ? `<button id="heroWriteBtn" class="btn btn-primary" type="button">친구에게 칭찬 쓰기</button>
+                 <button id="heroMyBtn" class="btn btn-secondary" type="button">내가 쓴 글 모아보기</button>`
+              : `<button id="heroAdminBtn" class="btn btn-warm" type="button">교사 대시보드 열기</button>`
+        }
+      </div>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">우리 반 학생별 페이지</h2>
+          <p class="section-sub">
+            ${
+              isStudent
+                ? `친구를 선택해 들어가 글을 남길 수 있어요. (${writtenFriendsCount}/${totalFriends}명의 친구에게 메시지 작성 중)`
+                : '학생 카드를 눌러 개별 칭찬 페이지로 들어가 보세요.'
+            }
+          </p>
+        </div>
+        <div class="topic-legend" style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-secondary);">
+          ${state.topics
+            .map(
+              (t) =>
+                `<span style="display:inline-flex;align-items:center;gap:5px;"><span class="topic-dot filled dot-${t.color}"></span>${escapeHtml(t.shortLabel)}</span>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="student-grid" id="homeStudentGrid">
+        ${state.students
+          .map((s) => {
+            const isSelf = myId === s.id;
+            const dotsHtml = state.topics
+              .map((t) => {
+                const filled = s.myTopics.includes(t.id);
+                return `<span class="topic-dot ${filled ? `filled dot-${t.color}` : ''}" title="${escapeHtml(t.label)}${filled ? ' (작성 완료)' : ''}"></span>`;
+              })
+              .join('');
+
+            let metaText = '눌러서 페이지 들어가기';
+            if (isSelf) {
+              metaText = state.settings.isPublic
+                ? `내 칭찬 보드 보기 (${s.visibleCount ?? 0}개)`
+                : '본인 페이지 (자기 자신에겐 작성 불가)';
+            } else if (state.settings.isPublic || isTeacher) {
+              metaText = `공개된 포스트잇 ${s.visibleCount ?? 0}개`;
+            } else if (isStudent) {
+              metaText =
+                s.myTopics.length > 0
+                  ? `내가 남긴 주제 ${s.myTopics.length}/${state.topics.length}`
+                  : '아직 작성한 글이 없어요';
+            }
+
+            return `
+              <button class="student-card ${isSelf ? 'is-self' : ''}" data-student-id="${s.id}" type="button">
+                <div class="student-card-top">
+                  <span class="student-num-badge">${s.student_number}번</span>
+                  ${isSelf ? '<span class="self-tag">나</span>' : ''}
+                </div>
+                <div class="student-card-name">${escapeHtml(s.name)}</div>
+                ${isStudent && !isSelf ? `<div class="topic-dots">${dotsHtml}</div>` : ''}
+                <div class="student-card-meta">${escapeHtml(metaText)}</div>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    </section>
+  `;
+
+  document.getElementById('heroStudentLogin')?.addEventListener('click', () => openAuthModal('student'));
+  document.getElementById('heroTeacherLogin')?.addEventListener('click', () => openAuthModal('teacher'));
+  document.getElementById('heroWriteBtn')?.addEventListener('click', () => navigate('write'));
+  document.getElementById('heroMyBtn')?.addEventListener('click', () => navigate('my-messages'));
+  document.getElementById('heroAdminBtn')?.addEventListener('click', () => navigate('admin'));
+
+  container.querySelectorAll('.student-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      navigate('student', { studentId: Number(card.dataset.studentId) });
+    });
+  });
+}
+
+// ==========================================================
+// 포스트잇 보드 HTML 생성 (단일 & 일괄 인쇄 공용)
+// ==========================================================
+
+function buildStickyNoteHtml(msg, index) {
+  const topic = getTopicById(msg.topic);
+  const jitter = getNoteJitter(msg.id, index);
+  return `
+    <div class="sticky-slot">
+      <article
+        class="sticky-note sticky-${topic.color}"
+        style="--rot:${jitter.rot}deg; --tx:${jitter.tx}px; --ty:${jitter.ty}px; --tape-rot:${jitter.tapeRot}deg;"
+      >
+        <span class="sticky-topic">${escapeHtml(topic.label)}</span>
+        <p class="sticky-content">${escapeHtml(msg.content)}</p>
+        <div class="sticky-footer">
+          <span class="sticky-author">From. ${escapeHtml(msg.author_name)}</span>
+        </div>
+      </article>
+    </div>
+  `;
+}
+
+// ==========================================================
+// 2. 학생별 페이지 (비정형 포스트잇 보드 + 인쇄 + 바로 글쓰기)
+// ==========================================================
+
+function renderStudentView(container) {
+  const board = state.studentBoard;
+  if (!board) {
+    navigate('home');
+    return;
+  }
+
+  const { student, canViewBoard, publicMessages, myMessages, allowWriting } = board;
+  const isStudent = state.session && state.session.role === 'student';
+  const isTeacher = state.session && state.session.role === 'teacher';
+  const isSelf = isStudent && state.session.student.id === student.id;
+
+  const writtenTopicSet = new Set(myMessages.map((m) => m.topic));
+  const availableTopics = state.topics.filter((t) => !writtenTopicSet.has(t.id));
+
+  let selectedTopicId =
+    availableTopics.length > 0 ? availableTopics[0].id : null;
+
+  container.innerHTML = `
+    <div class="section-header no-print" style="margin-bottom:18px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button id="backHomeBtn" class="btn btn-secondary btn-sm" type="button">← 전체 친구 목록</button>
+        ${isTeacher ? '<button id="backAdminBtn" class="btn btn-secondary btn-sm" type="button">교사 대시보드로</button>' : ''}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${
+          canViewBoard
+            ? `<button id="printBoardBtn" class="btn btn-primary btn-sm" type="button">이 페이지 인쇄하기</button>`
+            : ''
+        }
+      </div>
+    </div>
+
+    <!-- 포스트잇 보드 영역 (인쇄 대상) -->
+    <section class="board-paper" id="studentBoardPaper">
+      <div class="board-paper-header">
+        <div>
+          <div class="board-class-kicker">${escapeHtml(state.settings.className)}</div>
+          <h1 class="board-student-heading">${student.student_number}번 ${escapeHtml(student.name)}의 칭찬 보드</h1>
+        </div>
+        <div class="board-meta-info">
+          ${
+            canViewBoard
+              ? `친구들이 남긴 따뜻한 메시지 ${publicMessages.length}개`
+              : '선생님 검수 후 공개 예정'
+          }
+        </div>
+      </div>
+
+      ${
+        canViewBoard
+          ? publicMessages.length > 0
+            ? `<div class="sticky-board">
+                ${publicMessages.map((m, idx) => buildStickyNoteHtml(m, idx)).join('')}
+              </div>`
+            : `<div class="private-notice">
+                <h3>아직 공개된 포스트잇이 없어요</h3>
+                <p>친구들이 메시지를 남기고 선생님이 검수(ON)하면 이곳에 포스트잇이 붙습니다.</p>
+              </div>`
+          : `<div class="private-notice">
+              <h3>친구들의 메시지는 아직 비밀이에요</h3>
+              <p>모든 친구들이 마음을 담아 글을 적고 선생님이 확인한 뒤, 이곳에 예쁜 포스트잇으로 함께 공개됩니다.</p>
+              ${
+                !state.session
+                  ? `<div style="margin-top:16px;"><button id="boardLoginBtn" class="btn btn-primary btn-sm" type="button">학생 로그인하고 글 남기기</button></div>`
+                  : ''
+              }
+            </div>`
+      }
+    </section>
+
+    <!-- 로그인한 학생이 이 친구에게 남긴 글 (비공개 기간에도 본인 작성 글만 확인 가능) -->
+    ${
+      isStudent && !isSelf && myMessages.length > 0
+        ? `
+        <section class="card no-print" style="margin-top:22px;">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">내가 ${escapeHtml(student.name)} 친구에게 남긴 글</h2>
+              <p class="section-sub">내가 작성한 글만 보이며, 다른 친구가 작성한 글은 보이지 않습니다.</p>
+            </div>
+          </div>
+          <div style="display:grid;gap:10px;">
+            ${myMessages
+              .map((m) => {
+                const topic = getTopicById(m.topic);
+                return `
+                  <div class="my-msg-item">
+                    <div class="my-msg-item-head">
+                      <span class="topic-chip chip-${topic.color}">${escapeHtml(topic.label)}</span>
+                      <span style="font-size:12px;color:var(--ink-muted);">From. ${escapeHtml(state.session.student.name)}</span>
+                    </div>
+                    <p class="my-msg-content">${escapeHtml(m.content)}</p>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>
+      `
+        : ''
+    }
+
+    <!-- 바로 칭찬 남기기 폼 -->
+    ${
+      isStudent && !isSelf
+        ? `
+        <section class="card no-print" style="margin-top:22px;">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">${escapeHtml(student.name)} 친구에게 한마디 남기기</h2>
+              <p class="section-sub">주제별로 한 번씩 작성할 수 있으며, 다른 주제로도 하나씩 더 남길 수 있어요.</p>
+            </div>
+          </div>
+          ${
+            !allowWriting
+              ? `<p style="color:var(--ink-muted);margin:0;">현재 메시지 작성이 마감되었습니다.</p>`
+              : availableTopics.length === 0
+                ? `<p style="color:var(--success);font-weight:600;margin:0;">이 친구에게 4가지 주제의 메시지를 모두 작성했어요! 고마워요.</p>`
+                : `
+                <div class="selector-group">
+                  <div class="selector-label"><span class="step-num">1</span> 주제를 골라 주세요</div>
+                  <div class="topic-btn-grid" id="studentPageTopicBtns">
+                    ${state.topics
+                      .map((t) => {
+                        const done = writtenTopicSet.has(t.id);
+                        const active = !done && t.id === selectedTopicId;
+                        return `
+                          <button
+                            type="button"
+                            class="topic-btn topic-${t.color} ${active ? 'selected' : ''}"
+                            data-topic-id="${t.id}"
+                            ${done ? 'disabled' : ''}
+                          >
+                            <span class="topic-btn-title">
+                              <span>${escapeHtml(t.label)}</span>
+                              ${done ? '<span class="done-pill">작성 완료 ✓</span>' : ''}
+                            </span>
+                            <span class="topic-btn-desc">${escapeHtml(t.description)}</span>
+                          </button>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+                <form id="studentPageWriteForm">
+                  <div class="selector-group" style="margin-bottom:14px;">
+                    <div class="selector-label"><span class="step-num">2</span> 따뜻한 내용을 적어 주세요</div>
+                    <textarea id="studentPageContent" class="textarea" maxlength="500" placeholder="구체적인 일화나 고마웠던 점을 적으면 친구에게 더 큰 힘이 됩니다. (최대 500자)" required></textarea>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:var(--ink-muted);">
+                      <span>작성자 이름: <strong>${escapeHtml(state.session.student.name)}</strong> (글 하단에 함께 표시됩니다)</span>
+                      <span id="studentPageCharCount">0 / 500</span>
+                    </div>
+                  </div>
+                  <button class="btn btn-primary" type="submit">포스트잇 남기기</button>
+                </form>
+              `
+          }
+        </section>
+      `
+        : isSelf
+          ? `<section class="card no-print" style="margin-top:22px;background:var(--bg-subtle);">
+              <p style="margin:0;font-size:14px;color:var(--ink-secondary);">
+                자기 자신의 페이지에는 글을 남길 수 없어요. 다른 친구들의 페이지를 골라 따뜻한 메시지를 남겨 보세요!
+              </p>
+            </section>`
+          : ''
+    }
+  `;
+
+  document.getElementById('backHomeBtn')?.addEventListener('click', () => navigate('home'));
+  document.getElementById('backAdminBtn')?.addEventListener('click', () => navigate('admin'));
+  document.getElementById('boardLoginBtn')?.addEventListener('click', () => openAuthModal('student'));
+  document.getElementById('printBoardBtn')?.addEventListener('click', () => {
+    document.body.classList.remove('printing-bulk');
+    window.print();
+  });
+
+  const topicBtns = container.querySelectorAll('#studentPageTopicBtns .topic-btn:not(:disabled)');
+  topicBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedTopicId = btn.dataset.topicId;
+      topicBtns.forEach((b) => b.classList.toggle('selected', b.dataset.topicId === selectedTopicId));
+    });
+  });
+
+  const textarea = document.getElementById('studentPageContent');
+  const charCount = document.getElementById('studentPageCharCount');
+  textarea?.addEventListener('input', () => {
+    charCount.textContent = `${textarea.value.length} / 500`;
+  });
+
+  document.getElementById('studentPageWriteForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!selectedTopicId) {
+      showToast('주제를 선택해 주세요.', 'error');
+      return;
+    }
+    try {
+      await api('/api/messages', {
+        method: 'POST',
+        body: {
+          recipientId: student.id,
+          topic: selectedTopicId,
+          content: textarea.value,
+        },
+      });
+      showToast(`${student.name} 친구에게 따뜻한 마음을 남겼어요!`, 'success');
+      await navigate('student', { studentId: student.id });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+
+// ==========================================================
+// 3. 칭찬 쓰기 (친구 & 주제 버튼식 선택)
+// ==========================================================
+
+function renderWriteView(container) {
+  if (!state.session || state.session.role !== 'student') {
+    container.innerHTML = `
+      <section class="card" style="text-align:center;padding:44px 24px;">
+        <h1 class="section-title" style="font-size:22px;margin-bottom:8px;">학생 로그인이 필요해요</h1>
+        <p class="section-sub" style="margin-bottom:20px;">본인 이름과 4자리 PIN으로 로그인하면 친구들에게 칭찬을 남길 수 있습니다.</p>
+        <button id="writeNeedLoginBtn" class="btn btn-primary" type="button">학생 로그인하기</button>
+      </section>
+    `;
+    document.getElementById('writeNeedLoginBtn').addEventListener('click', () => openAuthModal('student'));
+    return;
+  }
+
+  if (!state.settings.allowWriting) {
+    container.innerHTML = `
+      <section class="card" style="text-align:center;padding:44px 24px;">
+        <h1 class="section-title" style="font-size:22px;margin-bottom:8px;">메시지 작성이 마감되었어요</h1>
+        <p class="section-sub">선생님이 검수를 마친 뒤 칭찬 보드가 공개됩니다.</p>
+      </section>
+    `;
+    return;
+  }
+
+  const myId = state.session.student.id;
+  const friends = state.students.filter((s) => s.id !== myId);
+
+  if (!state.writeRecipientId || state.writeRecipientId === myId) {
+    const nextFriend = friends.find((f) => f.myTopics.length < state.topics.length) || friends[0];
+    state.writeRecipientId = nextFriend ? nextFriend.id : null;
+  }
+
+  const selectedFriend = friends.find((f) => f.id === state.writeRecipientId) || null;
+  const writtenSet = new Set(selectedFriend ? selectedFriend.myTopics : []);
+  const availableTopics = state.topics.filter((t) => !writtenSet.has(t.id));
+
+  if (!state.writeTopicId || writtenSet.has(state.writeTopicId)) {
+    state.writeTopicId = availableTopics.length > 0 ? availableTopics[0].id : null;
+  }
+
+  container.innerHTML = `
+    <section class="card">
+      <div class="section-header" style="margin-bottom:22px;">
+        <div>
+          <h1 class="section-title" style="font-size:22px;">친구에게 따뜻한 한마디 쓰기</h1>
+          <p class="section-sub">자신을 제외한 친구와 주제를 버튼으로 골라 작성하세요. 친구 한 명당 주제별로 한 번씩 적을 수 있습니다.</p>
+        </div>
+      </div>
+
+      <div class="selector-group">
+        <div class="selector-label"><span class="step-num">1</span> 받는 친구 선택 (본인 제외)</div>
+        <div class="friend-btn-grid" id="writeFriendBtns">
+          ${friends
+            .map((f) => {
+              const allDone = f.myTopics.length >= state.topics.length;
+              const isSelected = f.id === state.writeRecipientId;
+              return `
+                <button
+                  type="button"
+                  class="choice-btn ${isSelected ? 'selected' : ''} ${allDone && !isSelected ? 'done' : ''}"
+                  data-friend-id="${f.id}"
+                >
+                  <span>${f.student_number}번 ${escapeHtml(f.name)}</span>
+                  <span class="mini-count">${f.myTopics.length}/${state.topics.length}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+
+      <div class="selector-group">
+        <div class="selector-label">
+          <span class="step-num">2</span>
+          ${selectedFriend ? `<strong>${escapeHtml(selectedFriend.name)}</strong> 친구에게 남길 주제 선택` : '주제 선택'}
+        </div>
+        <div class="topic-btn-grid" id="writeTopicBtns">
+          ${state.topics
+            .map((t) => {
+              const done = writtenSet.has(t.id);
+              const selected = !done && t.id === state.writeTopicId;
+              return `
+                <button
+                  type="button"
+                  class="topic-btn topic-${t.color} ${selected ? 'selected' : ''}"
+                  data-topic-id="${t.id}"
+                  ${done ? 'disabled' : ''}
+                >
+                  <span class="topic-btn-title">
+                    <span>${escapeHtml(t.label)}</span>
+                    ${done ? '<span class="done-pill">작성 완료 ✓</span>' : ''}
+                  </span>
+                  <span class="topic-btn-desc">${escapeHtml(t.description)}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+
+      ${
+        availableTopics.length === 0
+          ? `<div class="private-notice" style="padding:26px;">
+              <h3>${escapeHtml(selectedFriend?.name || '')} 친구에게는 모든 주제를 다 작성했어요!</h3>
+              <p>위에서 아직 글을 남기지 않은 다른 친구를 골라 보세요.</p>
+            </div>`
+          : `
+          <form id="quickWriteForm">
+            <div class="selector-group" style="margin-bottom:16px;">
+              <div class="selector-label"><span class="step-num">3</span> 메시지 작성</div>
+              <textarea id="quickWriteContent" class="textarea" maxlength="500" placeholder="진심이 담긴 칭찬이나 고마웠던 기억을 적어 주세요. (최대 500자)" required></textarea>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:var(--ink-muted);">
+                <span>보내는 사람: <strong>${escapeHtml(state.session.student.name)}</strong></span>
+                <span id="quickWriteCount">0 / 500</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-primary" type="submit">메시지 남기기</button>
+              <button id="goMyWrittenBtn" class="btn btn-secondary" type="button">내가 쓴 글 확인하기</button>
+            </div>
+          </form>
+        `
+      }
+    </section>
+  `;
+
+  container.querySelectorAll('#writeFriendBtns .choice-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.writeRecipientId = Number(btn.dataset.friendId);
+      state.writeTopicId = null;
+      renderWriteView(container);
+    });
+  });
+
+  container.querySelectorAll('#writeTopicBtns .topic-btn:not(:disabled)').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.writeTopicId = btn.dataset.topicId;
+      container.querySelectorAll('#writeTopicBtns .topic-btn').forEach((b) => {
+        b.classList.toggle('selected', b.dataset.topicId === state.writeTopicId);
+      });
+    });
+  });
+
+  const ta = document.getElementById('quickWriteContent');
+  const cnt = document.getElementById('quickWriteCount');
+  ta?.addEventListener('input', () => {
+    cnt.textContent = `${ta.value.length} / 500`;
+  });
+
+  document.getElementById('goMyWrittenBtn')?.addEventListener('click', () => navigate('my-messages'));
+
+  document.getElementById('quickWriteForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.writeRecipientId || !state.writeTopicId) {
+      showToast('친구와 주제를 선택해 주세요.', 'error');
+      return;
+    }
+    try {
+      await api('/api/messages', {
+        method: 'POST',
+        body: {
+          recipientId: state.writeRecipientId,
+          topic: state.writeTopicId,
+          content: ta.value,
+        },
+      });
+      showToast(`${selectedFriend.name} 친구에게 메시지를 저장했어요!`, 'success');
+      state.writeTopicId = null;
+      await navigate('write');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+
+// ==========================================================
+// 4. 내가 쓴 글 모아보기 (친구별로 그룹화, 남의 글 절대 노출 안 됨)
+// ==========================================================
+
+function renderMyMessagesView(container) {
+  if (!state.session || state.session.role !== 'student') {
+    container.innerHTML = `
+      <section class="card" style="text-align:center;padding:44px 24px;">
+        <h1 class="section-title" style="font-size:22px;margin-bottom:8px;">학생 로그인이 필요해요</h1>
+        <p class="section-sub" style="margin-bottom:20px;">로그인하면 내가 친구들에게 작성한 글만 친구별로 모아서 볼 수 있습니다.</p>
+        <button id="myMsgLoginBtn" class="btn btn-primary" type="button">학생 로그인하기</button>
+      </section>
+    `;
+    document.getElementById('myMsgLoginBtn').addEventListener('click', () => openAuthModal('student'));
+    return;
+  }
+
+  const myId = state.session.student.id;
+  const groupsMap = new Map();
+  for (const m of state.myMessages) {
+    if (!groupsMap.has(m.recipient_id)) {
+      groupsMap.set(m.recipient_id, {
+        recipientId: m.recipient_id,
+        recipientNumber: m.recipient_number,
+        recipientName: m.recipient_name,
+        messages: [],
+      });
+    }
+    groupsMap.get(m.recipient_id).messages.push(m);
+  }
+  const groups = Array.from(groupsMap.values());
+  const unwrittenFriends = state.students.filter(
+    (s) => s.id !== myId && !groupsMap.has(s.id)
+  );
+
+  container.innerHTML = `
+    <div class="section-header" style="margin-bottom:18px;">
+      <div>
+        <h1 class="section-title" style="font-size:22px;">내가 쓴 글 모아보기</h1>
+        <p class="section-sub">
+          ${escapeHtml(state.session.student.name)} 학생이 친구들에게 남긴 총 <strong>${state.myMessages.length}개</strong>의 메시지입니다. (다른 친구가 쓴 글은 볼 수 없어요)
+        </p>
+      </div>
+      ${
+        state.settings.allowWriting
+          ? `<button id="myGoWriteBtn" class="btn btn-primary btn-sm" type="button">+ 새 칭찬 쓰기</button>`
+          : ''
+      }
+    </div>
+
+    ${
+      groups.length === 0
+        ? `<section class="card" style="text-align:center;padding:40px 24px;">
+            <p style="margin:0 0 14px;color:var(--ink-secondary);">아직 작성한 칭찬 메시지가 없습니다.</p>
+            <button id="myFirstWriteBtn" class="btn btn-primary" type="button">첫 번째 칭찬 쓰러 가기</button>
+          </section>`
+        : `<div class="my-groups-grid">
+            ${groups
+              .map(
+                (g) => `
+                <article class="friend-group-card">
+                  <div class="friend-group-head">
+                    <div>
+                      <span class="student-num-badge">${g.recipientNumber}번</span>
+                      <strong style="font-size:17px;margin-left:6px;">${escapeHtml(g.recipientName)}</strong>
+                    </div>
+                    ${
+                      state.settings.allowWriting && g.messages.length < state.topics.length
+                        ? `<button class="btn btn-secondary btn-sm add-more-btn" data-recipient-id="${g.recipientId}" type="button">다른 주제 더 쓰기</button>`
+                        : `<span class="done-pill">${g.messages.length}/${state.topics.length} 작성</span>`
+                    }
+                  </div>
+                  ${g.messages
+                    .map((m) => {
+                      const topic = getTopicById(m.topic);
+                      return `
+                        <div class="my-msg-item" data-msg-id="${m.id}">
+                          <div class="my-msg-item-head">
+                            <span class="topic-chip chip-${topic.color}">${escapeHtml(topic.label)}</span>
+                            ${
+                              state.settings.allowWriting
+                                ? `<div style="display:flex;gap:6px;">
+                                    <button class="btn btn-secondary btn-sm edit-my-msg-btn" data-msg-id="${m.id}" type="button" style="padding:3px 8px;font-size:12px;">수정</button>
+                                    <button class="btn btn-danger btn-sm del-my-msg-btn" data-msg-id="${m.id}" type="button" style="padding:3px 8px;font-size:12px;">삭제</button>
+                                  </div>`
+                                : ''
+                            }
+                          </div>
+                          <p class="my-msg-content">${escapeHtml(m.content)}</p>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </article>
+              `
+              )
+              .join('')}
+          </div>`
+    }
+
+    ${
+      unwrittenFriends.length > 0 && state.settings.allowWriting
+        ? `<section class="card" style="margin-top:22px;">
+            <h2 class="section-title" style="font-size:16px;margin-bottom:10px;">아직 메시지를 남기지 않은 친구들 (${unwrittenFriends.length}명)</h2>
+            <div class="friend-btn-grid">
+              ${unwrittenFriends
+                .map(
+                  (f) => `<button class="choice-btn unwritten-btn" data-recipient-id="${f.id}" type="button">${f.student_number}번 ${escapeHtml(f.name)}에게 쓰기</button>`
+                )
+                .join('')}
+            </div>
+          </section>`
+        : ''
+    }
+  `;
+
+  document.getElementById('myGoWriteBtn')?.addEventListener('click', () => navigate('write'));
+  document.getElementById('myFirstWriteBtn')?.addEventListener('click', () => navigate('write'));
+
+  container.querySelectorAll('.add-more-btn, .unwritten-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navigate('write', { recipientId: Number(btn.dataset.recipientId) });
+    });
+  });
+
+  container.querySelectorAll('.edit-my-msg-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.msgId);
+      const target = state.myMessages.find((m) => m.id === id);
+      if (!target) return;
+      const next = window.prompt('수정할 내용을 입력해 주세요:', target.content);
+      if (next === null || next.trim() === target.content) return;
+      try {
+        await api(`/api/messages/${id}`, { method: 'PUT', body: { content: next } });
+        showToast('메시지가 수정되었습니다.', 'success');
+        await navigate('my-messages');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('.del-my-msg-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.msgId);
+      if (!window.confirm('이 메시지를 삭제할까요? 삭제 후 같은 주제로 다시 작성할 수 있습니다.')) return;
+      try {
+        await api(`/api/messages/${id}`, { method: 'DELETE' });
+        showToast('메시지가 삭제되었습니다.');
+        await navigate('my-messages');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+}
+
+// ==========================================================
+// 5. 교사(관리자) 전용 대시보드
+// ==========================================================
+
+function renderAdminView(container) {
+  if (!state.session || state.session.role !== 'teacher') {
+    container.innerHTML = `
+      <section class="card" style="text-align:center;padding:48px 24px;">
+        <h1 class="section-title" style="font-size:22px;margin-bottom:8px;">교사 전용 대시보드</h1>
+        <p class="section-sub" style="margin-bottom:20px;">작성 현황 확인, 메시지 ON/OFF 검수, 전체 인쇄 및 행동특성 엑셀 다운로드는 교사 로그인 후 이용할 수 있습니다.</p>
+        <button id="adminNeedLoginBtn" class="btn btn-warm" type="button">교사 비밀번호로 로그인</button>
+      </section>
+    `;
+    document.getElementById('adminNeedLoginBtn').addEventListener('click', () => openAuthModal('teacher'));
+    return;
+  }
+
+  const data = state.admin.data;
+  if (!data) return;
+
+  container.innerHTML = `
+    <div class="admin-top-bar">
+      <div>
+        <h1 class="section-title" style="font-size:24px;">교사 대시보드</h1>
+        <p class="section-sub">메시지 검수(ON/OFF), 학생별 작성 현황 확인, 공개 전환 및 행동특성 참고용 엑셀 다운로드</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <label class="toggle-switch card" style="padding:8px 13px;border-radius:10px;" title="켜면 학생들도 검수 ON된 포스트잇 보드를 볼 수 있습니다.">
+          <input type="checkbox" id="togglePublicMode" ${data.settings.isPublic ? 'checked' : ''} />
+          <span class="toggle-track"></span>
+          <span class="toggle-label-text ${data.settings.isPublic ? 'toggle-on-text' : 'toggle-off-text'}" style="min-width:74px;">
+            ${data.settings.isPublic ? '보드 공개 중' : '비공개 모드'}
+          </span>
+        </label>
+
+        <label class="toggle-switch card" style="padding:8px 13px;border-radius:10px;" title="끄면 학생들이 새로 글을 쓰거나 수정할 수 없습니다.">
+          <input type="checkbox" id="toggleAllowWriting" ${data.settings.allowWriting ? 'checked' : ''} />
+          <span class="toggle-track"></span>
+          <span class="toggle-label-text ${data.settings.allowWriting ? 'toggle-on-text' : 'toggle-off-text'}" style="min-width:64px;">
+            ${data.settings.allowWriting ? '작성 허용' : '작성 마감'}
+          </span>
+        </label>
+
+        <button id="exportExcelBtn" class="btn btn-primary btn-sm" type="button">행동특성 엑셀 다운로드 (.xlsx)</button>
+        <button id="printAllBtn" class="btn btn-secondary btn-sm" type="button">전체 학생 일괄 인쇄</button>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">등록 학생 수</div>
+        <div class="stat-value">${data.stats.studentCount}명</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">총 작성 메시지</div>
+        <div class="stat-value">${data.stats.messageCount}개</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">검수 ON (공개·출력·엑셀 포함)</div>
+        <div class="stat-value text-success">${data.stats.visibleCount}개</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">검수 OFF (제외됨)</div>
+        <div class="stat-value text-warm">${data.stats.hiddenCount}개</div>
+      </div>
+    </div>
+
+    <div class="admin-tabs">
+      <button class="admin-tab-btn ${state.admin.tab === 'moderation' ? 'active' : ''}" data-admin-tab="moderation" type="button">메시지 검수 (ON/OFF)</button>
+      <button class="admin-tab-btn ${state.admin.tab === 'matrix' ? 'active' : ''}" data-admin-tab="matrix" type="button">작성 현황 대시보드</button>
+      <button class="admin-tab-btn ${state.admin.tab === 'students' ? 'active' : ''}" data-admin-tab="students" type="button">
+        학생 명단 & 승인${data.stats.pendingCount > 0 ? `<span class="badge-pending">${data.stats.pendingCount}</span>` : ''}
+      </button>
+      <button class="admin-tab-btn ${state.admin.tab === 'qr' ? 'active' : ''}" data-admin-tab="qr" type="button">접속 QR 코드</button>
+      <button class="admin-tab-btn ${state.admin.tab === 'settings' ? 'active' : ''}" data-admin-tab="settings" type="button">학급 설정</button>
+    </div>
+
+    <div id="adminTabPanel"></div>
+  `;
+
+  document.getElementById('togglePublicMode').addEventListener('change', async (e) => {
+    try {
+      await api('/api/admin/settings', { method: 'PATCH', body: { isPublic: e.target.checked } });
+      showToast(e.target.checked ? '학생별 칭찬 보드가 공개되었습니다!' : '비공개 모드로 전환되었습니다.', 'success');
+      await navigate('admin');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('toggleAllowWriting').addEventListener('change', async (e) => {
+    try {
+      await api('/api/admin/settings', { method: 'PATCH', body: { allowWriting: e.target.checked } });
+      showToast(e.target.checked ? '학생 메시지 작성이 허용되었습니다.' : '학생 메시지 작성이 마감되었습니다.');
+      await navigate('admin');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('exportExcelBtn').addEventListener('click', () => {
+    window.location.href = '/api/admin/export-excel';
+    showToast('오프(OFF) 메시지를 제외한 학생별 행동특성 엑셀을 다운로드합니다.', 'success');
+  });
+
+  document.getElementById('printAllBtn').addEventListener('click', handleBulkPrint);
+
+  container.querySelectorAll('.admin-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.admin.tab = btn.dataset.adminTab;
+      renderAdminView(container);
+    });
+  });
+
+  const panel = document.getElementById('adminTabPanel');
+  if (state.admin.tab === 'moderation') {
+    renderAdminModerationTab(panel, data);
+  } else if (state.admin.tab === 'matrix') {
+    renderAdminMatrixTab(panel, data);
+  } else if (state.admin.tab === 'students') {
+    renderAdminStudentsTab(panel, data);
+  } else if (state.admin.tab === 'qr') {
+    renderAdminQrTab(panel, data);
+  } else if (state.admin.tab === 'settings') {
+    renderAdminSettingsTab(panel, data);
+  }
+}
+
+function getFilteredAdminMessages(messages) {
+  const f = state.admin.filters;
+  const q = f.query.trim().toLowerCase();
+  return messages.filter((m) => {
+    if (f.recipientId && String(m.recipient_id) !== String(f.recipientId)) return false;
+    if (f.authorId && String(m.author_id) !== String(f.authorId)) return false;
+    if (f.topic && m.topic !== f.topic) return false;
+    if (f.visibility === 'on' && !m.is_visible) return false;
+    if (f.visibility === 'off' && m.is_visible) return false;
+    if (q) {
+      const hay = `${m.content} ${m.author_name} ${m.recipient_name}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderAdminModerationTab(panel, data) {
+  const f = state.admin.filters;
+  const filtered = getFilteredAdminMessages(data.messages);
+
+  panel.innerHTML = `
+    <div class="filter-bar">
+      <select id="filterRecipient" class="select">
+        <option value="">받는 학생 전체</option>
+        ${data.students
+          .map(
+            (s) =>
+              `<option value="${s.id}" ${String(f.recipientId) === String(s.id) ? 'selected' : ''}>${s.student_number}번 ${escapeHtml(s.name)}</option>`
+          )
+          .join('')}
+      </select>
+
+      <select id="filterAuthor" class="select">
+        <option value="">적은 학생 전체</option>
+        ${data.students
+          .map(
+            (s) =>
+              `<option value="${s.id}" ${String(f.authorId) === String(s.id) ? 'selected' : ''}>${s.student_number}번 ${escapeHtml(s.name)}</option>`
+          )
+          .join('')}
+      </select>
+
+      <select id="filterTopic" class="select">
+        <option value="">주제 전체</option>
+        ${data.topics
+          .map(
+            (t) =>
+              `<option value="${t.id}" ${f.topic === t.id ? 'selected' : ''}>${escapeHtml(t.label)}</option>`
+          )
+          .join('')}
+      </select>
+
+      <select id="filterVisibility" class="select">
+        <option value="all" ${f.visibility === 'all' ? 'selected' : ''}>ON/OFF 전체</option>
+        <option value="on" ${f.visibility === 'on' ? 'selected' : ''}>ON (포함)만</option>
+        <option value="off" ${f.visibility === 'off' ? 'selected' : ''}>OFF (제외)만</option>
+      </select>
+
+      <input id="filterQuery" class="input" type="search" placeholder="내용·이름 검색..." value="${escapeHtml(f.query)}" style="flex:1;min-width:160px;" />
+
+      <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button">필터 초기화</button>
+    </div>
+
+    <div class="section-header" style="margin-bottom:10px;">
+      <span style="font-size:13.5px;color:var(--ink-secondary);">검색 결과 <strong>${filtered.length}개</strong> (ON 스위치를 끄면 공개 페이지·출력물·엑셀에서 제외됩니다)</span>
+      <div style="display:flex;gap:6px;">
+        <button id="bulkOnBtn" class="btn btn-secondary btn-sm" type="button" ${filtered.length === 0 ? 'disabled' : ''}>현재 목록 모두 ON</button>
+        <button id="bulkOffBtn" class="btn btn-secondary btn-sm" type="button" ${filtered.length === 0 ? 'disabled' : ''}>현재 목록 모두 OFF</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width:110px;">공개/출력</th>
+            <th style="width:110px;">받는 학생</th>
+            <th style="width:155px;">주제</th>
+            <th>메시지 내용</th>
+            <th style="width:105px;">적은 학생</th>
+            <th style="width:125px;">관리</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            filtered.length === 0
+              ? `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--ink-muted);">조건에 맞는 메시지가 없습니다.</td></tr>`
+              : filtered
+                  .map((m) => {
+                    const topic = getTopicById(m.topic);
+                    return `
+                      <tr class="${m.is_visible ? '' : 'row-hidden'}">
+                        <td>
+                          <label class="toggle-switch">
+                            <input type="checkbox" class="msg-vis-toggle" data-msg-id="${m.id}" ${m.is_visible ? 'checked' : ''} />
+                            <span class="toggle-track"></span>
+                            <span class="toggle-label-text ${m.is_visible ? 'toggle-on-text' : 'toggle-off-text'}">${m.is_visible ? 'ON' : 'OFF'}</span>
+                          </label>
+                        </td>
+                        <td><strong>${m.recipient_number}번 ${escapeHtml(m.recipient_name)}</strong></td>
+                        <td><span class="topic-chip chip-${topic.color}">${escapeHtml(topic.label)}</span></td>
+                        <td style="white-space:pre-wrap;line-height:1.55;">${escapeHtml(m.content)}</td>
+                        <td>${m.author_number}번 ${escapeHtml(m.author_name)}</td>
+                        <td>
+                          <div style="display:flex;gap:6px;">
+                            <button class="btn btn-secondary btn-sm preview-board-btn" data-student-id="${m.recipient_id}" type="button">보드</button>
+                            <button class="btn btn-danger btn-sm admin-del-msg-btn" data-msg-id="${m.id}" type="button">삭제</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById('filterRecipient').addEventListener('change', (e) => {
+    state.admin.filters.recipientId = e.target.value;
+    renderAdminModerationTab(panel, data);
+  });
+  document.getElementById('filterAuthor').addEventListener('change', (e) => {
+    state.admin.filters.authorId = e.target.value;
+    renderAdminModerationTab(panel, data);
+  });
+  document.getElementById('filterTopic').addEventListener('change', (e) => {
+    state.admin.filters.topic = e.target.value;
+    renderAdminModerationTab(panel, data);
+  });
+  document.getElementById('filterVisibility').addEventListener('change', (e) => {
+    state.admin.filters.visibility = e.target.value;
+    renderAdminModerationTab(panel, data);
+  });
+  document.getElementById('filterQuery').addEventListener('input', (e) => {
+    state.admin.filters.query = e.target.value;
+    renderAdminModerationTab(panel, data);
+  });
+  document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+    state.admin.filters = { recipientId: '', authorId: '', topic: '', visibility: 'all', query: '' };
+    renderAdminModerationTab(panel, data);
+  });
+
+  panel.querySelectorAll('.msg-vis-toggle').forEach((chk) => {
+    chk.addEventListener('change', async (e) => {
+      const id = Number(chk.dataset.msgId);
+      const isVisible = e.target.checked;
+      try {
+        await api(`/api/admin/messages/${id}/visibility`, {
+          method: 'PATCH',
+          body: { isVisible },
+        });
+        await loadAdminOverview();
+        renderAdminView(document.getElementById('mainContent'));
+      } catch (err) {
+        showToast(err.message, 'error');
+        e.target.checked = !isVisible;
+      }
+    });
+  });
+
+  document.getElementById('bulkOnBtn')?.addEventListener('click', async () => {
+    try {
+      await api('/api/admin/messages/bulk-visibility', {
+        method: 'PATCH',
+        body: { ids: filtered.map((m) => m.id), isVisible: true },
+      });
+      showToast(`${filtered.length}개 메시지를 모두 ON 처리했습니다.`, 'success');
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('bulkOffBtn')?.addEventListener('click', async () => {
+    try {
+      await api('/api/admin/messages/bulk-visibility', {
+        method: 'PATCH',
+        body: { ids: filtered.map((m) => m.id), isVisible: false },
+      });
+      showToast(`${filtered.length}개 메시지를 모두 OFF 처리했습니다.`);
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  panel.querySelectorAll('.preview-board-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navigate('student', { studentId: Number(btn.dataset.studentId) });
+    });
+  });
+
+  panel.querySelectorAll('.admin-del-msg-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.msgId);
+      if (!window.confirm('이 메시지를 영구 삭제할까요? (숨기기만 하려면 ON/OFF 스위치를 꺼주세요)')) return;
+      try {
+        await api(`/api/admin/messages/${id}`, { method: 'DELETE' });
+        showToast('메시지가 삭제되었습니다.');
+        await loadAdminOverview();
+        renderAdminView(document.getElementById('mainContent'));
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+}
+
+function renderAdminMatrixTab(panel, data) {
+  // 매트릭스 데이터 구성: pairMap[`${authorId}-${recipientId}`] = [messages]
+  const pairMap = new Map();
+  const sentCount = new Map();
+  const recvCount = new Map();
+  const recvOnCount = new Map();
+
+  for (const s of data.students) {
+    sentCount.set(s.id, 0);
+    recvCount.set(s.id, 0);
+    recvOnCount.set(s.id, 0);
+  }
+
+  for (const m of data.messages) {
+    const key = `${m.author_id}-${m.recipient_id}`;
+    if (!pairMap.has(key)) pairMap.set(key, []);
+    pairMap.get(key).push(m);
+    sentCount.set(m.author_id, (sentCount.get(m.author_id) || 0) + 1);
+    recvCount.set(m.recipient_id, (recvCount.get(m.recipient_id) || 0) + 1);
+    if (m.is_visible) {
+      recvOnCount.set(m.recipient_id, (recvOnCount.get(m.recipient_id) || 0) + 1);
+    }
+  }
+
+  panel.innerHTML = `
+    <section class="card" style="margin-bottom:20px;">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">누가 누구에게 어떤 주제로 적었는지 한눈에 보기</h2>
+          <p class="section-sub">행(보낸 학생) → 열(받은 학생). 셀을 클릭하면 해당 학생 간 메시지 검수 화면으로 바로 이동합니다.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;">
+          ${data.topics
+            .map(
+              (t) =>
+                `<span style="display:inline-flex;align-items:center;gap:4px;"><span class="topic-dot filled dot-${t.color}"></span>${escapeHtml(t.shortLabel)}</span>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table matrix-table">
+          <thead>
+            <tr>
+              <th>보낸 ↓ / 받은 →</th>
+              ${data.students
+                .map((s) => `<th>${s.student_number}번<br/>${escapeHtml(s.name)}</th>`)
+                .join('')}
+              <th>총 작성</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.students
+              .map((author) => {
+                const cells = data.students
+                  .map((recipient) => {
+                    if (author.id === recipient.id) {
+                      return `<td class="matrix-self">-</td>`;
+                    }
+                    const list = pairMap.get(`${author.id}-${recipient.id}`) || [];
+                    if (list.length === 0) {
+                      return `<td style="color:#d1d5db;">·</td>`;
+                    }
+                    const dots = list
+                      .map((m) => {
+                        const t = getTopicById(m.topic);
+                        return `<span class="topic-dot filled dot-${t.color}" title="${escapeHtml(t.label)}${m.is_visible ? '' : ' (OFF)'}" style="${m.is_visible ? '' : 'opacity:0.35;'}"></span>`;
+                      })
+                      .join('');
+                    return `
+                      <td>
+                        <button class="matrix-cell-btn" data-author-id="${author.id}" data-recipient-id="${recipient.id}" type="button" title="${escapeHtml(author.name)} → ${escapeHtml(recipient.name)} (${list.length}개)">
+                          <span style="display:flex;gap:3px;justify-content:center;">${dots}</span>
+                          <span style="font-size:11px;color:var(--ink-secondary);font-weight:600;">${list.length}</span>
+                        </button>
+                      </td>
+                    `;
+                  })
+                  .join('');
+
+                return `
+                  <tr>
+                    <td>${author.student_number}번 ${escapeHtml(author.name)}</td>
+                    ${cells}
+                    <td style="font-weight:700;color:var(--accent);">${sentCount.get(author.id) || 0}개</td>
+                  </tr>
+                `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">학생별 발신·수신 요약 및 개별 보드 미리보기</h2>
+          <p class="section-sub">각 학생의 포스트잇 보드를 미리보고 바로 인쇄할 수 있습니다.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>번호</th>
+              <th>이름</th>
+              <th>작성한 글 수</th>
+              <th>받은 글 수 (전체)</th>
+              <th>공개/출력 포함 (ON)</th>
+              <th>개별 보드 / 인쇄</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.students
+              .map(
+                (s) => `
+                <tr>
+                  <td>${s.student_number}번</td>
+                  <td><strong>${escapeHtml(s.name)}</strong></td>
+                  <td>${sentCount.get(s.id) || 0}개</td>
+                  <td>${recvCount.get(s.id) || 0}개</td>
+                  <td><strong style="color:var(--success);">${recvOnCount.get(s.id) || 0}개</strong></td>
+                  <td>
+                    <button class="btn btn-secondary btn-sm matrix-preview-btn" data-student-id="${s.id}" type="button">포스트잇 보드 보기 · 인쇄</button>
+                  </td>
+                </tr>
+              `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+
+  panel.querySelectorAll('.matrix-cell-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.admin.filters.authorId = btn.dataset.authorId;
+      state.admin.filters.recipientId = btn.dataset.recipientId;
+      state.admin.filters.topic = '';
+      state.admin.filters.visibility = 'all';
+      state.admin.filters.query = '';
+      state.admin.tab = 'moderation';
+      renderAdminView(document.getElementById('mainContent'));
+    });
+  });
+
+  panel.querySelectorAll('.matrix-preview-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navigate('student', { studentId: Number(btn.dataset.studentId) });
+    });
+  });
+}
+
+function renderAdminStudentsTab(panel, data) {
+  const pending = data.pendingStudents || [];
+
+  panel.innerHTML = `
+    <section class="card" style="margin-bottom:20px;${pending.length > 0 ? 'border-color:#eabaa1;background:#fffaf7;' : ''}">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">이용신청 승인 대기 (${pending.length}명)</h2>
+          <p class="section-sub">학생이 QR로 접속해 이용신청을 하면 이곳에 표시됩니다. 승인하면 즉시 로그인하여 참여할 수 있습니다.</p>
+        </div>
+        ${
+          pending.length > 0
+            ? `<button id="approveAllBtn" class="btn btn-primary btn-sm" type="button">대기 학생 모두 승인 (${pending.length}명)</button>`
+            : ''
+        }
+      </div>
+      ${
+        pending.length === 0
+          ? `<p style="margin:0;font-size:13.5px;color:var(--ink-muted);">현재 승인 대기 중인 학생이 없습니다.</p>`
+          : `<div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:90px;">번호</th>
+                    <th>이름</th>
+                    <th style="width:120px;">신청 PIN</th>
+                    <th style="width:170px;">신청 시각</th>
+                    <th style="width:160px;">처리</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${pending
+                    .map(
+                      (s) => `
+                      <tr>
+                        <td>${s.student_number}번</td>
+                        <td><strong>${escapeHtml(s.name)}</strong></td>
+                        <td><code style="background:var(--bg-subtle);padding:3px 8px;border-radius:6px;font-size:13px;">${escapeHtml(s.pin)}</code></td>
+                        <td style="font-size:12.5px;color:var(--ink-muted);">${escapeHtml(s.created_at || '')}</td>
+                        <td>
+                          <div style="display:flex;gap:6px;">
+                            <button class="btn btn-primary btn-sm approve-stu-btn" data-id="${s.id}" type="button">승인</button>
+                            <button class="btn btn-danger btn-sm reject-stu-btn" data-id="${s.id}" type="button">거절</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+      }
+    </section>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-bottom:20px;">
+      <section class="card">
+        <h2 class="section-title" style="margin-bottom:12px;">학생 개별 추가</h2>
+        <form id="addStudentForm" style="display:grid;gap:10px;">
+          <div style="display:grid;grid-template-columns:90px 1fr 110px;gap:8px;">
+            <input id="newStuNum" class="input" type="number" min="1" placeholder="번호" required />
+            <input id="newStuName" class="input" type="text" placeholder="이름" required />
+            <input id="newStuPin" class="input" type="text" maxlength="8" placeholder="PIN (자동)" />
+          </div>
+          <button class="btn btn-primary btn-sm" type="submit">학생 추가</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title" style="margin-bottom:6px;">학생 명단 일괄 등록</h2>
+        <p class="section-sub" style="margin-bottom:10px;">한 줄에 한 명씩 입력하세요. (예: <code>김철수</code> 또는 <code>1, 김철수, 1001</code>)</p>
+        <form id="bulkStudentForm" style="display:grid;gap:10px;">
+          <textarea id="bulkStuText" class="textarea" style="min-height:92px;" placeholder="1, 홍길동, 1001&#10;2, 김영희, 1002"></textarea>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;">
+              <input id="bulkReplaceChk" type="checkbox" /> 기존 학생 명단 교체 (기존 메시지 포함 삭제)
+            </label>
+            <button class="btn btn-primary btn-sm" type="submit">일괄 등록</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">승인된 학생 명단 및 4자리 PIN (${data.students.length}명)</h2>
+          <p class="section-sub">학생들에게 본인 번호와 PIN을 안내해 주세요. (교사에게만 보입니다)</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:90px;">번호</th>
+              <th>이름</th>
+              <th style="width:140px;">접속 PIN</th>
+              <th style="width:160px;">관리</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.students
+              .map(
+                (s) => `
+                <tr>
+                  <td>${s.student_number}번</td>
+                  <td><strong>${escapeHtml(s.name)}</strong></td>
+                  <td><code style="background:var(--bg-subtle);padding:3px 8px;border-radius:6px;font-size:13px;">${escapeHtml(s.pin)}</code></td>
+                  <td>
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-secondary btn-sm edit-stu-btn" data-id="${s.id}" type="button">수정</button>
+                      <button class="btn btn-danger btn-sm del-stu-btn" data-id="${s.id}" type="button">삭제</button>
+                    </div>
+                  </td>
+                </tr>
+              `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+
+  document.getElementById('approveAllBtn')?.addEventListener('click', async () => {
+    try {
+      const res = await api('/api/admin/students/approve-all', { method: 'POST' });
+      showToast(`${res.approvedCount}명의 이용신청을 모두 승인했습니다!`, 'success');
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  panel.querySelectorAll('.approve-stu-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/admin/students/${btn.dataset.id}/status`, {
+          method: 'PATCH',
+          body: { status: 'approved' },
+        });
+        showToast('학생 이용신청을 승인했습니다!', 'success');
+        await loadAdminOverview();
+        renderAdminView(document.getElementById('mainContent'));
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  panel.querySelectorAll('.reject-stu-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('이 학생의 이용신청을 거절(삭제)할까요?')) return;
+      try {
+        await api(`/api/admin/students/${btn.dataset.id}/status`, {
+          method: 'PATCH',
+          body: { status: 'rejected' },
+        });
+        showToast('이용신청을 거절했습니다.');
+        await loadAdminOverview();
+        renderAdminView(document.getElementById('mainContent'));
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  document.getElementById('addStudentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/students', {
+        method: 'POST',
+        body: {
+          studentNumber: Number(document.getElementById('newStuNum').value),
+          name: document.getElementById('newStuName').value,
+          pin: document.getElementById('newStuPin').value,
+        },
+      });
+      showToast('학생이 추가되었습니다.', 'success');
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('bulkStudentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = document.getElementById('bulkStuText').value;
+    const replaceExisting = document.getElementById('bulkReplaceChk').checked;
+    if (replaceExisting && !window.confirm('기존 학생 명단과 모든 메시지가 삭제되고 새로 등록됩니다. 계속할까요?')) {
+      return;
+    }
+    try {
+      const res = await api('/api/admin/students/bulk', {
+        method: 'POST',
+        body: { lines: text.split('\n'), replaceExisting },
+      });
+      showToast(`${res.added}명의 학생이 등록되었습니다.`, 'success');
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  panel.querySelectorAll('.edit-stu-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const s = data.students.find((x) => x.id === Number(btn.dataset.id));
+      if (!s) return;
+      const name = window.prompt('학생 이름:', s.name);
+      if (name === null) return;
+      const num = window.prompt('학생 번호:', String(s.student_number));
+      if (num === null) return;
+      const pin = window.prompt('접속 PIN (4자리 이상):', s.pin);
+      if (pin === null) return;
+      try {
+        await api(`/api/admin/students/${s.id}`, {
+          method: 'PUT',
+          body: { studentNumber: Number(num), name, pin },
+        });
+        showToast('학생 정보가 수정되었습니다.', 'success');
+        await loadAdminOverview();
+        renderAdminView(document.getElementById('mainContent'));
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  panel.querySelectorAll('.del-stu-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const s = data.students.find((x) => x.id === Number(btn.dataset.id));
+      if (!s) return;
+      if (!window.confirm(`${s.name} 학생과 관련된 메시지가 모두 삭제됩니다. 삭제할까요?`)) return;
+      try {
+        await api(`/api/admin/students/${s.id}`, { method: 'DELETE' });
+        showToast('학생이 삭제되었습니다.');
+        await loadAdminOverview();
+        renderAdminView(document.getElementById('mainContent'));
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+}
+
+async function renderAdminQrTab(panel, data) {
+  const defaultUrl = window.location.origin;
+  panel.innerHTML = `
+    <section class="card" style="text-align:center;padding:30px 24px;">
+      <h2 class="section-title" style="font-size:20px;margin-bottom:6px;">${escapeHtml(data.settings.className)} 학생 접속 QR 코드</h2>
+      <p class="section-sub" style="margin-bottom:18px;">
+        칠판이나 프로젝터에 띄워 학생들이 스마트폰·태블릿으로 스캔하면 바로 접속해 <strong>이용신청</strong>을 할 수 있습니다.
+      </p>
+
+      <div style="display:flex;gap:8px;max-width:560px;margin:0 auto 22px;flex-wrap:wrap;justify-content:center;" class="no-print">
+        <input id="qrUrlInput" class="input" type="url" value="${escapeHtml(defaultUrl)}" style="flex:1;min-width:240px;" />
+        <button id="qrRefreshBtn" class="btn btn-primary btn-sm" type="button">QR 생성</button>
+        <button id="qrCopyBtn" class="btn btn-secondary btn-sm" type="button">주소 복사</button>
+        <button id="qrPrintBtn" class="btn btn-secondary btn-sm" type="button">QR 안내문 인쇄</button>
+      </div>
+
+      <div class="qr-frame" id="qrFrame">
+        <div id="qrSvgWrap" style="min-height:240px;display:flex;align-items:center;justify-content:center;">QR 코드를 불러오는 중...</div>
+        <div id="qrUrlCaption" style="margin-top:12px;font-size:13px;font-weight:700;color:var(--accent);word-break:break-all;">${escapeHtml(defaultUrl)}</div>
+        <div style="margin-top:6px;font-size:12px;color:var(--ink-muted);">스캔 후 [로그인 → 이용신청]에서 번호·이름·PIN을 입력해 주세요</div>
+      </div>
+    </section>
+  `;
+
+  async function loadQr(urlStr) {
+    try {
+      const res = await api(`/api/admin/qr?url=${encodeURIComponent(urlStr)}`);
+      document.getElementById('qrSvgWrap').innerHTML = res.svg;
+      document.getElementById('qrUrlCaption').textContent = res.url;
+    } catch (err) {
+      document.getElementById('qrSvgWrap').textContent = 'QR 생성 실패';
+      showToast(err.message, 'error');
+    }
+  }
+
+  document.getElementById('qrRefreshBtn').addEventListener('click', () => {
+    loadQr(document.getElementById('qrUrlInput').value.trim());
+  });
+  document.getElementById('qrCopyBtn').addEventListener('click', async () => {
+    const url = document.getElementById('qrUrlInput').value.trim();
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('접속 주소가 복사되었습니다.', 'success');
+    } catch {
+      showToast('주소를 직접 선택해 복사해 주세요.');
+    }
+  });
+  document.getElementById('qrPrintBtn').addEventListener('click', () => {
+    document.body.classList.remove('printing-bulk');
+    window.print();
+  });
+
+  await loadQr(defaultUrl);
+}
+
+function renderAdminSettingsTab(panel, data) {
+  panel.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;">
+      <section class="card">
+        <h2 class="section-title" style="margin-bottom:14px;">학급 이름 및 비밀번호 설정</h2>
+        <form id="settingsForm" style="display:grid;gap:14px;">
+          <div>
+            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">학급 이름</label>
+            <input id="settingClassName" class="input" type="text" value="${escapeHtml(data.settings.className)}" required />
+          </div>
+          <div>
+            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">새 교사 비밀번호 (변경 시에만 입력, 4자 이상)</label>
+            <input id="settingTeacherPw" class="input" type="password" placeholder="변경하지 않으려면 비워두세요" />
+          </div>
+          <button class="btn btn-primary btn-sm" type="submit" style="justify-self:start;">설정 저장</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title" style="margin-bottom:10px;">데이터 관리</h2>
+        <p class="section-sub" style="margin-bottom:16px;">실제 학급 활동을 새로 시작하거나 체험용 샘플 데이터를 복원할 수 있습니다.</p>
+        <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
+          <button id="resetMessagesBtn" class="btn btn-danger btn-sm" type="button">모든 메시지 비우기 (학생 명단 유지)</button>
+          <button id="seedDemoBtn" class="btn btn-secondary btn-sm" type="button">체험용 샘플 데이터(8명 + 예시 메시지) 복원</button>
+        </div>
+      </section>
+    </div>
+  `;
+
+  document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const className = document.getElementById('settingClassName').value.trim();
+    const teacherPassword = document.getElementById('settingTeacherPw').value.trim();
+    try {
+      await api('/api/admin/settings', {
+        method: 'PATCH',
+        body: {
+          className,
+          ...(teacherPassword ? { teacherPassword } : {}),
+        },
+      });
+      showToast('학급 설정이 저장되었습니다.', 'success');
+      await navigate('admin');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('resetMessagesBtn').addEventListener('click', async () => {
+    if (!window.confirm('등록된 모든 칭찬 메시지를 삭제할까요? (학생 명단은 유지됩니다)')) return;
+    try {
+      await api('/api/admin/reset-messages', { method: 'POST' });
+      showToast('모든 메시지가 초기화되었습니다.');
+      await loadAdminOverview();
+      renderAdminView(document.getElementById('mainContent'));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('seedDemoBtn').addEventListener('click', async () => {
+    if (!window.confirm('현재 데이터를 체험용 샘플 학급 데이터로 초기화할까요?')) return;
+    try {
+      await api('/api/admin/seed-demo', { method: 'POST' });
+      showToast('체험용 샘플 데이터가 복원되었습니다.', 'success');
+      await navigate('admin');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+
+// ==========================================================
+// 전체 학생 일괄 인쇄
+// ==========================================================
+
+async function handleBulkPrint() {
+  try {
+    const data = await api('/api/admin/print-all');
+    const root = document.getElementById('bulkPrintRoot');
+    root.innerHTML = data.boards
+      .map(
+        (b) => `
+        <section class="bulk-print-page">
+          <div class="board-paper">
+            <div class="board-paper-header">
+              <div>
+                <div class="board-class-kicker">${escapeHtml(data.className)}</div>
+                <h1 class="board-student-heading">${b.student.student_number}번 ${escapeHtml(b.student.name)}의 칭찬 보드</h1>
+              </div>
+              <div class="board-meta-info">친구들이 남긴 따뜻한 메시지 ${b.messages.length}개</div>
+            </div>
+            ${
+              b.messages.length > 0
+                ? `<div class="sticky-board">
+                    ${b.messages.map((m, idx) => buildStickyNoteHtml(m, idx)).join('')}
+                  </div>`
+                : `<div class="private-notice"><p>포함된 메시지가 없습니다.</p></div>`
+            }
+          </div>
+        </section>
+      `
+      )
+      .join('');
+
+    document.body.classList.add('printing-bulk');
+    window.print();
+    setTimeout(() => {
+      document.body.classList.remove('printing-bulk');
+    }, 500);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ==========================================================
+// 로그인 모달
+// ==========================================================
+
+function openAuthModal(tab = 'student') {
+  state.authModalTab = tab;
+  if (!state.authSelectedStudentId && state.students.length > 0) {
+    state.authSelectedStudentId = state.students[0].id;
+  }
+  const modal = document.getElementById('authModal');
+  modal.classList.remove('hidden');
+  renderAuthModalBody();
+}
+
+function closeAuthModal() {
+  document.getElementById('authModal').classList.add('hidden');
+}
+
+function renderAuthModalBody() {
+  const tab = state.authModalTab;
+  document.getElementById('tabStudentLogin').classList.toggle('active', tab === 'student');
+  document.getElementById('tabStudentRegister').classList.toggle('active', tab === 'register');
+  document.getElementById('tabTeacherLogin').classList.toggle('active', tab === 'teacher');
+
+  const body = document.getElementById('authModalBody');
+  if (tab === 'student') {
+    body.innerHTML = `
+      <form id="studentLoginForm" style="display:grid;gap:14px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:700;margin-bottom:8px;">1. 본인 이름 선택</label>
+          <div class="friend-btn-grid" id="modalStudentGrid" style="max-height:190px;overflow-y:auto;padding:2px;">
+            ${state.students
+              .map(
+                (s) => `
+                <button
+                  type="button"
+                  class="choice-btn ${s.id === state.authSelectedStudentId ? 'selected' : ''}"
+                  data-student-id="${s.id}"
+                  style="padding:7px 11px;font-size:13px;"
+                >
+                  ${s.student_number}번 ${escapeHtml(s.name)}
+                </button>
+              `
+              )
+              .join('')}
+          </div>
+        </div>
+        <div>
+          <label for="studentPinInput" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">2. 4자리 PIN 입력</label>
+          <input id="studentPinInput" class="input" type="password" inputmode="numeric" maxlength="8" placeholder="예: 1001" required />
+        </div>
+        <button class="btn btn-primary" type="submit">학생 로그인</button>
+      </form>
+      <div class="demo-hint">
+        목록에 이름이 없나요? 위 <strong>[이용신청]</strong> 탭에서 번호·이름·PIN을 입력해 신청하면 선생님 승인 후 로그인할 수 있습니다.
+      </div>
+    `;
+
+    body.querySelectorAll('#modalStudentGrid .choice-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.authSelectedStudentId = Number(btn.dataset.studentId);
+        body.querySelectorAll('#modalStudentGrid .choice-btn').forEach((b) => {
+          b.classList.toggle('selected', Number(b.dataset.studentId) === state.authSelectedStudentId);
+        });
+        document.getElementById('studentPinInput').focus();
+      });
+    });
+
+    document.getElementById('studentLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const pin = document.getElementById('studentPinInput').value;
+        const res = await api('/api/auth/student-login', {
+          method: 'POST',
+          body: { studentId: state.authSelectedStudentId, pin },
+        });
+        closeAuthModal();
+        showToast(`${res.student.name} 학생, 환영해요!`, 'success');
+        await navigate(state.view === 'admin' ? 'home' : state.view, {
+          studentId: state.selectedStudentId,
+        });
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  } else if (tab === 'register') {
+    body.innerHTML = `
+      <form id="studentRegisterForm" style="display:grid;gap:13px;">
+        <div style="display:grid;grid-template-columns:100px 1fr;gap:10px;">
+          <div>
+            <label for="regNumber" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">출석 번호</label>
+            <input id="regNumber" class="input" type="number" min="1" max="99" placeholder="예: 9" required />
+          </div>
+          <div>
+            <label for="regName" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">본인 이름</label>
+            <input id="regName" class="input" type="text" placeholder="예: 홍길동" required />
+          </div>
+        </div>
+        <div>
+          <label for="regPin" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">사용할 4자리 PIN (숫자 4~8자리)</label>
+          <input id="regPin" class="input" type="password" inputmode="numeric" minlength="4" maxlength="8" placeholder="기억하기 쉬운 숫자 4자리" required />
+        </div>
+        <button class="btn btn-primary" type="submit">이용신청 제출하기</button>
+      </form>
+      <div class="demo-hint">
+        <strong>이용 안내:</strong> 신청서를 제출하면 선생님의 대시보드에 승인 대기로 표시됩니다. 선생님이 <strong>승인</strong>을 누르면 바로 로그인하여 칭찬을 남길 수 있어요!
+      </div>
+    `;
+
+    document.getElementById('studentRegisterForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/auth/student-register', {
+          method: 'POST',
+          body: {
+            studentNumber: Number(document.getElementById('regNumber').value),
+            name: document.getElementById('regName').value,
+            pin: document.getElementById('regPin').value,
+          },
+        });
+        showToast(res.message, 'success');
+        closeAuthModal();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  } else {
+    body.innerHTML = `
+      <form id="teacherLoginForm" style="display:grid;gap:14px;">
+        <div>
+          <label for="teacherPwInput" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">교사(관리자) 비밀번호</label>
+          <input id="teacherPwInput" class="input" type="password" placeholder="비밀번호를 입력하세요" required />
+        </div>
+        <button class="btn btn-warm" type="submit">교사 대시보드 로그인</button>
+      </form>
+      <div class="demo-hint">
+        <strong>초기 비밀번호:</strong> <code>1234</code> (로그인 후 '학급 설정' 탭에서 언제든 변경할 수 있습니다.)
+      </div>
+    `;
+
+    document.getElementById('teacherLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const password = document.getElementById('teacherPwInput').value;
+        await api('/api/auth/teacher-login', {
+          method: 'POST',
+          body: { password },
+        });
+        closeAuthModal();
+        showToast('교사 모드로 로그인되었습니다.', 'success');
+        await navigate('admin');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  }
+}
+
+// ==========================================================
+// 초기화
+// ==========================================================
+
+function bindGlobalEvents() {
+  document.getElementById('brandBtn').addEventListener('click', () => navigate('home'));
+  document.getElementById('navHome').addEventListener('click', () => navigate('home'));
+  document.getElementById('navWrite').addEventListener('click', () => navigate('write'));
+  document.getElementById('navMyMessages').addEventListener('click', () => navigate('my-messages'));
+  document.getElementById('navAdmin').addEventListener('click', () => navigate('admin'));
+
+  document.getElementById('closeAuthModal').addEventListener('click', closeAuthModal);
+  document.getElementById('authModal').addEventListener('click', (e) => {
+    if (e.target.id === 'authModal') closeAuthModal();
+  });
+  document.getElementById('tabStudentLogin').addEventListener('click', () => {
+    state.authModalTab = 'student';
+    renderAuthModalBody();
+  });
+  document.getElementById('tabStudentRegister').addEventListener('click', () => {
+    state.authModalTab = 'register';
+    renderAuthModalBody();
+  });
+  document.getElementById('tabTeacherLogin').addEventListener('click', () => {
+    state.authModalTab = 'teacher';
+    renderAuthModalBody();
+  });
+
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('printing-bulk');
+  });
+}
+
+(async function init() {
+  bindGlobalEvents();
+  await navigate('home');
+})();

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: class-praise-board
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TEACHER_PASSWORD
+        value: "1234"

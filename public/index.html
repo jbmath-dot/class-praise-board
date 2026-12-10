@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>우리 반 칭찬 보드 — 온라인 학급 교류 프로그램</title>
+  <meta name="description" content="학급 친구들에게 따뜻한 칭찬과 고마움을 포스트잇으로 전하고, 교사 검수 후 공개·인쇄 및 행동특성 엑셀 자료로 정리하는 온라인 학급 교류 프로그램입니다." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 상단 헤더 (인쇄 시 숨김) -->
+    <header class="site-header no-print">
+      <div class="header-inner">
+        <button id="brandBtn" class="brand-btn" type="button" aria-label="처음 화면으로">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <span class="brand-text">
+            <span id="headerClassName" class="brand-title">우리 반 칭찬 보드</span>
+            <span class="brand-sub">서로에게 전하는 따뜻한 한마디</span>
+          </span>
+        </button>
+
+        <nav class="main-nav" aria-label="주요 메뉴">
+          <button class="nav-btn active" data-view="home" id="navHome" type="button">친구들 페이지</button>
+          <button class="nav-btn" data-view="write" id="navWrite" type="button">칭찬 쓰기</button>
+          <button class="nav-btn" data-view="my-messages" id="navMyMessages" type="button">내가 쓴 글</button>
+          <button class="nav-btn nav-admin" data-view="admin" id="navAdmin" type="button">교사 대시보드</button>
+        </nav>
+
+        <div class="header-actions">
+          <span id="statusBadge" class="status-badge status-private">작성 기간 (비공개)</span>
+          <div id="authArea" class="auth-area"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main id="mainContent" class="main-content" role="main">
+      <!-- JS로 현재 뷰 렌더링 -->
+    </main>
+
+    <!-- 전체 학생 일괄 인쇄 전용 컨테이너 (화면에서는 숨김, 인쇄 시에만 표시) -->
+    <section id="bulkPrintRoot" class="bulk-print-root" aria-hidden="true"></section>
+  </div>
+
+  <!-- 로그인 모달 -->
+  <div id="authModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="authModalTitle">로그인</h2>
+        <button id="closeAuthModal" class="icon-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-tabs" role="tablist">
+        <button id="tabStudentLogin" class="modal-tab active" type="button" role="tab" aria-selected="true">학생 로그인</button>
+        <button id="tabStudentRegister" class="modal-tab" type="button" role="tab" aria-selected="false">이용신청</button>
+        <button id="tabTeacherLogin" class="modal-tab" type="button" role="tab" aria-selected="false">교사 로그인</button>
+      </div>
+      <div id="authModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
