@@ -1,49 +1,53 @@
 /* ==========================================================
-   우리 반 칭찬 보드 — 디자인 시스템 & 스타일시트
+   우리 반 칭찬 보드 — Sian 디자인 시스템 & 스타일시트
+   컨셉: 깔끔하고 눈이 편안한 햇살 교실 페이퍼 & 파스텔 포스트잇
    ========================================================== */
 
 :root {
-  --bg-page: #f8f5ef;
+  --bg-page: #faf9f5;
   --bg-surface: #ffffff;
-  --bg-board: #efe9dc;
-  --bg-subtle: #f3efe6;
+  --bg-board: #f4f1ea;
+  --bg-subtle: #f3f1eb;
 
-  --ink-primary: #1f2937;
-  --ink-secondary: #4b5563;
-  --ink-muted: #78716c;
+  --ink-primary: #1e2923;
+  --ink-secondary: #4e5b54;
+  --ink-muted: #76827b;
 
-  --accent: #2e5a4c;
-  --accent-hover: #23463b;
-  --accent-soft: #e4f0eb;
+  --accent: #2d5e4e;
+  --accent-hover: #224a3d;
+  --accent-soft: #e6f0eb;
+  --accent-border: #b8d4c7;
 
-  --warm: #c96a3b;
-  --warm-soft: #fbece4;
+  --warm: #c5683d;
+  --warm-hover: #ad562e;
+  --warm-soft: #fbede5;
 
-  --border: #e5dfd3;
-  --border-strong: #d4cbb9;
+  --border: #e6e2d8;
+  --border-strong: #d5cfc2;
 
   --success: #1f7a53;
-  --success-soft: #dcfce7;
+  --success-soft: #e2f5ea;
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
 
-  /* 포스트잇 파스텔 팔레트 */
-  --note-yellow: #fff5b8;
-  --note-yellow-edge: #ecd97c;
-  --note-peach: #ffe3d3;
-  --note-peach-edge: #f0bea4;
-  --note-mint: #ddf4e4;
-  --note-mint-edge: #b1dec0;
-  --note-sky: #ddeeff;
-  --note-sky-edge: #b2d3f4;
+  /* 시안 기반 맑은 파스텔 포스트잇 4색 */
+  --note-yellow: #fef5c6;
+  --note-yellow-edge: #ede09a;
+  --note-peach: #fde4d3;
+  --note-peach-edge: #efc5aa;
+  --note-mint: #e0f2e4;
+  --note-mint-edge: #badcc2;
+  --note-sky: #dfeefc;
+  --note-sky-edge: #b7d6f2;
 
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
 
-  --shadow-sm: 0 1px 3px rgba(31, 41, 55, 0.06), 0 1px 2px rgba(31, 41, 55, 0.04);
-  --shadow-md: 0 6px 20px rgba(31, 41, 55, 0.07), 0 2px 6px rgba(31, 41, 55, 0.04);
-  --shadow-note: 0 8px 18px -6px rgba(45, 38, 28, 0.18), 0 2px 5px rgba(45, 38, 28, 0.08);
+  --shadow-xs: 0 1px 2px rgba(30, 41, 35, 0.04);
+  --shadow-sm: 0 4px 14px rgba(30, 41, 35, 0.05), 0 1px 3px rgba(30, 41, 35, 0.03);
+  --shadow-md: 0 12px 32px rgba(30, 41, 35, 0.07), 0 2px 6px rgba(30, 41, 35, 0.04);
+  --shadow-note: 0 8px 20px -8px rgba(45, 42, 34, 0.16), 0 2px 5px rgba(45, 42, 34, 0.06);
 
   --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
   --font-note: 'Gowun Dodum', 'Noto Sans KR', sans-serif;
@@ -59,8 +63,10 @@ html, body {
   background-color: var(--bg-page);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  line-height: 1.6;
+  font-size: 16px;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 button, input, textarea, select {
@@ -76,50 +82,49 @@ button {
 }
 
 /* ==========================================================
-   헤더 & 내비게이션
+   헤더 & 미니멀 언더라인 내비게이션
    ========================================================== */
 
 .site-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(248, 245, 239, 0.92);
-  backdrop-filter: blur(10px);
+  background: rgba(250, 249, 245, 0.94);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
 
 .header-inner {
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
   flex-wrap: wrap;
 }
 
 .brand-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   background: none;
   border: none;
-  padding: 4px 6px;
+  padding: 4px 2px;
   text-align: left;
   color: var(--ink-primary);
-  border-radius: var(--radius-sm);
   transition: opacity 0.15s ease;
 }
 
 .brand-btn:hover {
-  opacity: 0.85;
+  opacity: 0.82;
 }
 
 .brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
   background: var(--accent);
   color: #fff;
   display: inline-flex;
@@ -127,6 +132,7 @@ button {
   justify-content: center;
   font-size: 18px;
   flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(45, 94, 78, 0.22);
 }
 
 .brand-text {
@@ -137,47 +143,54 @@ button {
 .brand-title {
   font-size: 16px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   line-height: 1.25;
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--ink-muted);
 }
 
 .main-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
-  background: var(--bg-subtle);
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
+  gap: 6px;
 }
 
 .nav-btn {
+  position: relative;
   border: none;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
-  padding: 7px 14px;
-  border-radius: 9px;
-  transition: all 0.16s ease;
+  padding: 10px 14px;
+  border-radius: 10px;
+  transition: color 0.16s ease, background 0.16s ease;
   white-space: nowrap;
 }
 
 .nav-btn:hover {
   color: var(--ink-primary);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--bg-subtle);
 }
 
 .nav-btn.active {
-  background: var(--bg-surface);
   color: var(--accent);
   font-weight: 700;
-  box-shadow: var(--shadow-sm);
+  background: transparent;
+}
+
+.nav-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 .nav-btn.nav-admin {
@@ -185,8 +198,11 @@ button {
 }
 
 .nav-btn.nav-admin.active {
+  color: var(--warm);
+}
+
+.nav-btn.nav-admin.active::after {
   background: var(--warm);
-  color: #fff;
 }
 
 .header-actions {
@@ -196,15 +212,14 @@ button {
 }
 
 .status-badge {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 5px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
   white-space: nowrap;
 }
 
 .status-private {
-  background: #ede9fe;
   background: var(--bg-subtle);
   color: var(--ink-secondary);
   border: 1px solid var(--border-strong);
@@ -213,7 +228,7 @@ button {
 .status-public {
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid #b9dacd;
+  border: 1px solid var(--accent-border);
 }
 
 .auth-area {
@@ -226,11 +241,11 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 6px 13px;
   border-radius: 999px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  font-size: 13px;
+  border: 1px solid var(--border);
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-primary);
 }
@@ -242,17 +257,160 @@ button {
 }
 
 /* ==========================================================
-   공통 버튼 & 폼 컨트롤
+   비로그인 전용 스플릿 게이트 (시안 1 충실 구현)
+   ========================================================== */
+
+.login-gate-wrap {
+  min-height: calc(100vh - 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  align-items: center;
+  gap: 48px;
+  padding: 20px 0 36px;
+}
+
+.login-gate-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.gate-class-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.gate-title {
+  margin: 0;
+  font-size: clamp(32px, 3.6vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.22;
+  color: var(--ink-primary);
+}
+
+.gate-desc {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink-secondary);
+  line-height: 1.7;
+  max-width: 460px;
+}
+
+.gate-art-card {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  background: #f5f2ea;
+  max-width: 540px;
+}
+
+.gate-art-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: cover;
+}
+
+.login-gate-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 28px 30px 30px;
+  box-shadow: var(--shadow-md);
+  width: 100%;
+  max-width: 500px;
+  justify-self: center;
+}
+
+.gate-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg-subtle);
+  padding: 5px;
+  border-radius: 14px;
+  gap: 4px;
+  margin-bottom: 24px;
+}
+
+.gate-tab {
+  border: none;
+  background: transparent;
+  padding: 10px 8px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: all 0.16s ease;
+  min-height: 44px;
+}
+
+.gate-tab:hover {
+  color: var(--ink-primary);
+}
+
+.gate-tab.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+
+/* 5열 정돈된 출석번호 선택 그리드 */
+.number-btn-grid {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px !important;
+}
+
+.number-btn-grid .choice-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  padding: 8px 4px;
+  font-size: 14.5px;
+  border-radius: 10px;
+  background: #fbfaf7;
+  border-color: var(--border);
+}
+
+.number-btn-grid .choice-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.number-btn-grid .choice-btn.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ==========================================================
+   공통 버튼 & 폼 컨트롤 (터치 영역 44px+ 보장)
    ========================================================== */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  border-radius: 10px;
-  padding: 9px 16px;
-  font-size: 14px;
+  gap: 7px;
+  border-radius: 12px;
+  padding: 11px 20px;
+  min-height: 44px;
+  font-size: 15px;
   font-weight: 600;
   border: 1px solid transparent;
   transition: all 0.16s ease;
@@ -267,6 +425,7 @@ button {
 .btn-primary:hover {
   background: var(--accent-hover);
   transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(45, 94, 78, 0.22);
 }
 
 .btn-warm {
@@ -275,7 +434,7 @@ button {
 }
 
 .btn-warm:hover {
-  background: #b2582c;
+  background: var(--warm-hover);
   transform: translateY(-1px);
 }
 
@@ -287,6 +446,7 @@ button {
 
 .btn-secondary:hover {
   background: var(--bg-subtle);
+  border-color: #c5beb0;
 }
 
 .btn-danger {
@@ -300,28 +460,30 @@ button {
 }
 
 .btn-sm {
-  padding: 6px 11px;
-  font-size: 13px;
-  border-radius: 8px;
+  padding: 7px 14px;
+  min-height: 38px;
+  font-size: 14px;
+  border-radius: 10px;
 }
 
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none !important;
+  box-shadow: none !important;
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--ink-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .icon-btn:hover {
@@ -331,10 +493,11 @@ button {
 
 .input, .select, .textarea {
   width: 100%;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  padding: 10px 13px;
-  font-size: 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 14px;
+  min-height: 46px;
+  font-size: 15px;
   background: var(--bg-surface);
   color: var(--ink-primary);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -343,13 +506,13 @@ button {
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(46, 90, 76, 0.12);
+  box-shadow: 0 0 0 3px rgba(45, 94, 78, 0.12);
 }
 
 .textarea {
   resize: vertical;
-  min-height: 110px;
-  line-height: 1.65;
+  min-height: 120px;
+  line-height: 1.7;
 }
 
 /* ==========================================================
@@ -357,38 +520,39 @@ button {
    ========================================================== */
 
 .main-content {
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 28px 20px 64px;
+  padding: 32px 24px 72px;
 }
 
 .hero-banner {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 28px 30px;
-  margin-bottom: 24px;
+  padding: 28px 32px;
+  margin-bottom: 28px;
   box-shadow: var(--shadow-sm);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(220px, 0.65fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
+  gap: 28px;
 }
 
 .hero-title {
-  margin: 0 0 8px;
-  font-size: 26px;
+  margin: 0 0 10px;
+  font-size: clamp(24px, 2.6vw, 30px);
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
   color: var(--ink-primary);
+  line-height: 1.3;
 }
 
 .hero-desc {
-  margin: 0;
-  font-size: 15px;
+  margin: 0 0 20px;
+  font-size: 16px;
   color: var(--ink-secondary);
-  max-width: 640px;
+  line-height: 1.65;
+  word-break: keep-all;
 }
 
 .hero-actions {
@@ -397,11 +561,26 @@ button {
   flex-wrap: wrap;
 }
 
+.hero-art-thumb {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #f5f2ea;
+  aspect-ratio: 4 / 3;
+}
+
+.hero-art-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 .card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 22px 24px;
+  padding: 24px 26px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -409,32 +588,32 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  margin-bottom: 18px;
   flex-wrap: wrap;
 }
 
 .section-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .section-sub {
-  margin: 2px 0 0;
-  font-size: 13px;
+  margin: 4px 0 0;
+  font-size: 14.5px;
   color: var(--ink-muted);
 }
 
 /* ==========================================================
-   초기 페이지 — 학생별 페이지 선택 그리드
+   학생별 페이지 선택 그리드
    ========================================================== */
 
 .student-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 16px;
 }
 
 .student-card {
@@ -446,16 +625,16 @@ button {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 18px;
+  padding: 20px;
   text-align: left;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 .student-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--shadow-md);
-  border-color: var(--accent);
+  border-color: var(--accent-border);
 }
 
 .student-card.is-self {
@@ -475,55 +654,54 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
+  min-width: 34px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 9px;
   border-radius: 999px;
   background: var(--bg-subtle);
   color: var(--ink-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .student-card-name {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--ink-primary);
   letter-spacing: -0.02em;
 }
 
 .self-tag {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--warm);
   background: var(--warm-soft);
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
 }
 
 .topic-dots {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   margin-top: 2px;
 }
 
 .topic-dot {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: #e5e0d5;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  transition: transform 0.15s ease;
+  background: #e7e3da;
+  border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-.topic-dot.filled.dot-yellow { background: #f2c94c; }
-.topic-dot.filled.dot-peach  { background: #f29979; }
-.topic-dot.filled.dot-mint   { background: #52b788; }
-.topic-dot.filled.dot-sky    { background: #5aa9e6; }
+.topic-dot.filled.dot-yellow { background: #ebd052; }
+.topic-dot.filled.dot-peach  { background: #eb9d7c; }
+.topic-dot.filled.dot-mint   { background: #63b987; }
+.topic-dot.filled.dot-sky    { background: #69ace3; }
 
 .student-card-meta {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--ink-muted);
 }
 
@@ -532,26 +710,26 @@ button {
    ========================================================== */
 
 .selector-group {
-  margin-bottom: 22px;
+  margin-bottom: 24px;
 }
 
 .selector-label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: 9px;
+  font-size: 15.5px;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   color: var(--ink-primary);
 }
 
 .step-num {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--accent);
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -560,25 +738,26 @@ button {
 .friend-btn-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 9px;
 }
 
 .choice-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
+  gap: 7px;
+  padding: 10px 15px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
   background: var(--bg-surface);
   color: var(--ink-primary);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 500;
   transition: all 0.15s ease;
 }
 
 .choice-btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   background: var(--accent-soft);
 }
 
@@ -587,7 +766,7 @@ button {
   border-color: var(--accent);
   color: #fff;
   font-weight: 700;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 .choice-btn.done {
@@ -597,31 +776,31 @@ button {
 }
 
 .choice-btn .mini-count {
-  font-size: 11px;
-  opacity: 0.85;
-  padding: 1px 6px;
+  font-size: 12px;
+  opacity: 0.88;
+  padding: 1px 7px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.06);
 }
 
 .choice-btn.selected .mini-count {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .topic-btn-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
 }
 
 .topic-btn {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 13px 15px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border-strong);
+  gap: 5px;
+  padding: 15px 17px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
   background: var(--bg-surface);
   text-align: left;
   transition: all 0.16s ease;
@@ -632,20 +811,20 @@ button {
   border-color: var(--accent);
 }
 
-.topic-btn.selected.topic-yellow { background: var(--note-yellow); border-color: #d4b439; }
-.topic-btn.selected.topic-peach  { background: var(--note-peach);  border-color: #db8962; }
-.topic-btn.selected.topic-mint   { background: var(--note-mint);   border-color: #4aa374; }
-.topic-btn.selected.topic-sky    { background: var(--note-sky);    border-color: #5b9bd5; }
+.topic-btn.selected.topic-yellow { background: var(--note-yellow); border-color: #d6c057; }
+.topic-btn.selected.topic-peach  { background: var(--note-peach);  border-color: #d9916b; }
+.topic-btn.selected.topic-mint   { background: var(--note-mint);   border-color: #5ca87b; }
+.topic-btn.selected.topic-sky    { background: var(--note-sky);    border-color: #65a0d8; }
 
 .topic-btn:disabled {
   background: var(--bg-subtle);
   border-color: var(--border);
-  opacity: 0.68;
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
 .topic-btn-title {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
   color: var(--ink-primary);
   display: flex;
@@ -656,32 +835,29 @@ button {
 }
 
 .topic-btn-desc {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--ink-secondary);
 }
 
 .done-pill {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--success);
   background: var(--success-soft);
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
 }
 
 /* ==========================================================
-   비정형 포스트잇 보드 (겹치지 않지만 자연스럽게 비정형!)
+   비정형 포스트잇 보드 (시안 2 기반 — 겹치지 않지만 자연스러운 배치)
    ========================================================== */
 
 .board-paper {
   background: var(--bg-board);
-  background-image:
-    radial-gradient(rgba(120, 100, 75, 0.06) 1px, transparent 1px);
-  background-size: 18px 18px;
-  border: 1px solid #dfd6c5;
-  border-radius: var(--radius-lg);
-  padding: 28px 24px 36px;
-  box-shadow: inset 0 2px 10px rgba(70, 56, 38, 0.06);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 32px 28px 40px;
+  box-shadow: var(--shadow-sm);
 }
 
 .board-paper-header {
@@ -689,50 +865,55 @@ button {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 18px;
-  margin-bottom: 22px;
-  border-bottom: 2px dashed #cfc4b0;
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+  border-bottom: 1.5px dashed #d7d0c3;
   flex-wrap: wrap;
 }
 
 .board-student-heading {
   margin: 0;
-  font-size: 28px;
+  font-size: clamp(24px, 2.6vw, 30px);
   font-weight: 700;
-  letter-spacing: -0.025em;
-  color: #1e293b;
+  letter-spacing: -0.03em;
+  color: var(--ink-primary);
 }
 
 .board-class-kicker {
-  font-size: 13px;
-  font-weight: 600;
+  display: inline-block;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--accent);
-  margin-bottom: 4px;
+  background: var(--accent-soft);
+  padding: 3px 11px;
+  border-radius: 999px;
+  margin-bottom: 8px;
 }
 
 .board-meta-info {
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--ink-secondary);
+  font-weight: 500;
 }
 
-/* Multi-column 비정형 배치: 각 카드 높이가 달라 격자 정렬이 깨지고 자연스러움 */
+/* Multi-column 비정형 배치 */
 .sticky-board {
-  columns: 3 250px;
-  column-gap: 14px;
+  columns: 3 270px;
+  column-gap: 18px;
 }
 
-/* 슬롯 패딩이 안전 영역 역할을 하여 회전·이동 시에도 절대 겹치지 않음 */
+/* 안전 슬롯 패딩: 회전·이동 시에도 절대 겹치지 않음 */
 .sticky-slot {
   break-inside: avoid;
   page-break-inside: avoid;
-  padding: 15px 11px 17px;
+  padding: 18px 12px 20px;
   display: block;
 }
 
 .sticky-note {
   position: relative;
-  padding: 22px 20px 18px;
-  border-radius: 3px 3px 14px 3px;
+  padding: 24px 22px 20px;
+  border-radius: 10px 10px 16px 10px;
   box-shadow: var(--shadow-note);
   transform: rotate(var(--rot, 0deg)) translate(var(--tx, 0px), var(--ty, 0px));
   transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -741,35 +922,22 @@ button {
 
 .sticky-note:hover {
   transform: rotate(0deg) translate(0, -3px) scale(1.015);
-  box-shadow: 0 14px 26px -8px rgba(45, 38, 28, 0.24);
-  z-index: 3;
+  box-shadow: 0 16px 28px -10px rgba(45, 42, 34, 0.22);
+  z-index: 4;
 }
 
-/* 반투명 마스킹 테이프 장식 */
+/* 반투명 마스킹 테이프 */
 .sticky-note::before {
   content: '';
   position: absolute;
-  top: -10px;
+  top: -11px;
   left: 50%;
-  width: 66px;
-  height: 20px;
-  background: rgba(255, 255, 255, 0.52);
-  border: 1px solid rgba(160, 145, 120, 0.18);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transform: translateX(-50%) rotate(var(--tape-rot, -2deg));
-  pointer-events: none;
-}
-
-/* 종이 우측 하단 미세 접힘 느낌 */
-.sticky-note::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 18px;
-  height: 18px;
-  background: linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.05) 50%);
-  border-bottom-right-radius: 14px;
+  width: 72px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(160, 150, 130, 0.2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transform: translateX(-50%) rotate(var(--tape-rot, -1.5deg));
   pointer-events: none;
 }
 
@@ -780,22 +948,22 @@ button {
 
 .sticky-topic {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: rgba(31, 41, 55, 0.78);
-  background: rgba(255, 255, 255, 0.55);
-  padding: 3px 9px;
+  color: rgba(30, 41, 35, 0.82);
+  background: rgba(255, 255, 255, 0.68);
+  padding: 4px 11px;
   border-radius: 999px;
-  margin-bottom: 11px;
+  margin-bottom: 13px;
 }
 
 .sticky-content {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-family: var(--font-note);
-  font-size: 16px;
-  line-height: 1.65;
-  color: #1f2937;
+  font-size: 16.5px;
+  line-height: 1.72;
+  color: #1f2924;
   white-space: pre-wrap;
   word-break: keep-all;
 }
@@ -805,34 +973,34 @@ button {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(31, 41, 55, 0.14);
+  padding-top: 10px;
+  border-top: 1px dashed rgba(30, 41, 35, 0.13);
 }
 
 .sticky-author {
   font-family: var(--font-note);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
-  color: #374151;
+  color: #3f4c45;
 }
 
 /* 비공개 안내 박스 */
 .private-notice {
   text-align: center;
-  padding: 42px 24px;
-  background: rgba(255, 255, 255, 0.72);
+  padding: 44px 24px;
+  background: rgba(255, 255, 255, 0.8);
   border-radius: var(--radius-md);
   border: 1.5px dashed var(--border-strong);
 }
 
 .private-notice h3 {
   margin: 0 0 8px;
-  font-size: 18px;
+  font-size: 19px;
 }
 
 .private-notice p {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--ink-secondary);
 }
 
@@ -842,16 +1010,16 @@ button {
 
 .my-groups-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 18px;
 }
 
 .friend-group-card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 18px;
-  box-shadow: var(--shadow-sm);
+  padding: 20px;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -861,13 +1029,13 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 10px;
+  padding-bottom: 11px;
   border-bottom: 1px solid var(--border);
 }
 
 .my-msg-item {
-  padding: 12px 14px;
-  border-radius: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
 }
@@ -877,12 +1045,12 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 
 .my-msg-content {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--ink-primary);
   white-space: pre-wrap;
 }
@@ -895,28 +1063,35 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .admin-tabs {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
+  padding-bottom: 14px;
 }
 
 .admin-tab-btn {
-  padding: 8px 15px;
-  border-radius: 9px;
+  padding: 9px 16px;
+  min-height: 42px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--ink-secondary);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.admin-tab-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
 }
 
 .admin-tab-btn.active {
@@ -927,31 +1102,31 @@ button {
 
 .stats-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-  gap: 12px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
 }
 
 .stat-card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 16px 18px;
-  box-shadow: var(--shadow-sm);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--ink-muted);
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .stat-value {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 700;
   color: var(--ink-primary);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .stat-value.text-success { color: var(--success); }
@@ -965,20 +1140,21 @@ button {
   align-items: center;
   margin-bottom: 16px;
   background: var(--bg-subtle);
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
   border: 1px solid var(--border);
 }
 
 .filter-bar .select,
 .filter-bar .input {
   width: auto;
-  min-width: 150px;
-  padding: 8px 11px;
-  font-size: 13px;
+  min-width: 155px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
 }
 
-/* 검수 테이블 / 리스트 */
+/* 검수 테이블 */
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -989,12 +1165,12 @@ button {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 14.5px;
 }
 
 .data-table th,
 .data-table td {
-  padding: 11px 13px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
@@ -1009,14 +1185,14 @@ button {
 
 .data-table tr.row-hidden {
   background: #fafafa;
-  opacity: 0.65;
+  opacity: 0.62;
 }
 
 .topic-chip {
   display: inline-block;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1075,7 +1251,7 @@ button {
 }
 
 .toggle-label-text {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   min-width: 28px;
 }
@@ -1083,13 +1259,13 @@ button {
 .toggle-on-text { color: var(--success); }
 .toggle-off-text { color: var(--ink-muted); }
 
-/* 누가 누구에게 매트릭스 테이블 */
+/* 매트릭스 테이블 */
 .matrix-table th,
 .matrix-table td {
   text-align: center;
-  padding: 8px 6px;
-  min-width: 68px;
-  font-size: 12px;
+  padding: 9px 7px;
+  min-width: 72px;
+  font-size: 13px;
   border-right: 1px solid var(--border);
 }
 
@@ -1100,7 +1276,7 @@ button {
   background: var(--bg-subtle);
   font-weight: 700;
   z-index: 2;
-  min-width: 96px;
+  min-width: 102px;
   text-align: left;
   padding-left: 12px;
 }
@@ -1109,8 +1285,8 @@ button {
   border: none;
   background: transparent;
   width: 100%;
-  padding: 4px;
-  border-radius: 6px;
+  padding: 5px;
+  border-radius: 8px;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -1127,14 +1303,14 @@ button {
 }
 
 /* ==========================================================
-   모달 & 토스트
+   모달, 배지, QR, 토스트
    ========================================================== */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(3px);
+  background: rgba(30, 41, 35, 0.44);
+  backdrop-filter: blur(4px);
   z-index: 100;
   display: flex;
   align-items: center;
@@ -1144,10 +1320,10 @@ button {
 
 .modal-card {
   width: 100%;
-  max-width: 480px;
+  max-width: 490px;
   background: var(--bg-surface);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+  border-radius: 22px;
+  box-shadow: 0 24px 48px rgba(30, 41, 35, 0.2);
   overflow: hidden;
   border: 1px solid var(--border);
 }
@@ -1173,29 +1349,51 @@ button {
   gap: 6px;
 }
 
+.modal-tab {
+  border: none;
+  background: transparent;
+  padding: 10px 8px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.modal-tab.active {
+  background: var(--bg-surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-xs);
+}
+
+.modal-body {
+  padding: 22px 24px 26px;
+  max-height: 76vh;
+  overflow-y: auto;
+}
+
 .badge-pending {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 20px;
+  min-width: 21px;
+  height: 21px;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--warm);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  margin-left: 4px;
+  margin-left: 5px;
 }
 
 .qr-frame {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  padding: 24px 28px;
+  padding: 26px 30px;
   background: #fff;
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 22px;
   box-shadow: var(--shadow-md);
 }
 
@@ -1205,36 +1403,14 @@ button {
   display: block;
 }
 
-.modal-tab {
-  border: none;
-  background: transparent;
-  padding: 9px;
-  border-radius: 9px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-}
-
-.modal-tab.active {
-  background: var(--bg-surface);
-  color: var(--accent);
-  box-shadow: var(--shadow-sm);
-}
-
-.modal-body {
-  padding: 20px 22px 24px;
-  max-height: 75vh;
-  overflow-y: auto;
-}
-
 .demo-hint {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
   background: var(--bg-subtle);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--ink-secondary);
-  border: 1px dashed var(--border-strong);
+  line-height: 1.55;
 }
 
 .toast-container {
@@ -1248,11 +1424,11 @@ button {
 }
 
 .toast {
-  background: #1f2937;
+  background: #1e2923;
   color: #fff;
-  padding: 11px 16px;
-  border-radius: 10px;
-  font-size: 13.5px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-size: 14.5px;
   font-weight: 500;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
   animation: toastIn 0.2s ease;
@@ -1271,32 +1447,65 @@ button {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* 일괄 인쇄 컨테이너는 평소 숨김 */
 .bulk-print-root {
   display: none;
 }
 
 /* ==========================================================
-   반응형
+   반응형 (태블릿 & 모바일 390px 대응)
    ========================================================== */
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
+  .login-gate-wrap {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 12px 0 32px;
+    min-height: auto;
+  }
+  .login-gate-visual {
+    text-align: center;
+    align-items: center;
+    gap: 14px;
+  }
+  .gate-class-pill {
+    align-self: center;
+  }
+  .gate-art-card {
+    max-width: 360px;
+  }
+  .hero-banner {
+    grid-template-columns: 1fr;
+    padding: 22px;
+  }
+  .hero-art-thumb {
+    max-width: 320px;
+  }
+}
+
+@media (max-width: 640px) {
   .header-inner {
-    padding: 10px 14px;
+    padding: 10px 16px;
+  }
+  .main-content {
+    padding: 20px 16px 56px;
   }
   .main-nav {
     order: 3;
     width: 100%;
     overflow-x: auto;
   }
-  .hero-banner {
-    padding: 20px;
+  .login-gate-card {
+    padding: 22px 18px 24px;
+    border-radius: 20px;
   }
-  .hero-title {
-    font-size: 21px;
+  .number-btn-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .sticky-board {
     columns: 1;
+  }
+  .board-paper {
+    padding: 22px 16px 28px;
   }
 }
 
@@ -1327,16 +1536,16 @@ button {
   }
 
   .board-paper {
-    background: #f8f4ec !important;
-    border: 1.5px solid #d9cfbd !important;
+    background: #f6f3ec !important;
+    border: 1.5px solid #ddd6c8 !important;
     box-shadow: none !important;
     padding: 18px 16px 24px !important;
-    border-radius: 12px !important;
+    border-radius: 14px !important;
   }
 
   .sticky-board {
     columns: 2 220px !important;
-    column-gap: 12px !important;
+    column-gap: 14px !important;
   }
 
   .sticky-slot {
@@ -1346,10 +1555,9 @@ button {
   }
 
   .sticky-note {
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12) !important;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.1) !important;
   }
 
-  /* 전체 학생 일괄 인쇄 모드 */
   body.printing-bulk .main-content {
     display: none !important;
   }

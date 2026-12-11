@@ -63,12 +63,12 @@ function getNoteJitter(seedId, index) {
   const r3 = (((s * 97) >>> 0) % 1000) / 1000;
   const r4 = (((s * 53) >>> 0) % 1000) / 1000;
 
-  // 인접한 카드끼리 반대 방향으로 살짝 기울어지도록 분산 (-3.2deg ~ +3.2deg)
+  // 인접한 카드끼리 반대 방향으로 자연스럽게 기울어지도록 분산 (-2.3deg ~ +2.3deg)
   const sign = index % 2 === 0 ? 1 : -1;
-  const rot = (sign * (0.9 + r1 * 2.3)).toFixed(2);
-  const tx = ((r2 - 0.5) * 12).toFixed(1);
-  const ty = ((r3 - 0.5) * 10).toFixed(1);
-  const tapeRot = ((r4 - 0.5) * 9).toFixed(2);
+  const rot = (sign * (0.7 + r1 * 1.6)).toFixed(2);
+  const tx = ((r2 - 0.5) * 10).toFixed(1);
+  const ty = ((r3 - 0.5) * 8).toFixed(1);
+  const tapeRot = ((r4 - 0.5) * 6).toFixed(2);
 
   return { rot, tx, ty, tapeRot };
 }
@@ -181,15 +181,18 @@ function renderHeader() {
   document.getElementById('headerClassName').textContent = state.settings.className;
   document.title = `${state.settings.className} — 온라인 학급 교류 프로그램`;
 
+  const siteHeader = document.querySelector('.site-header');
   const mainNav = document.querySelector('.main-nav');
   const navAdmin = document.getElementById('navAdmin');
   const badge = document.getElementById('statusBadge');
 
-  // 비로그인 상태에서는 상단 메뉴와 상태 배지를 숨김 (학생 정보 및 내부 구조 비공개)
+  // 비로그인 상태에서는 헤더 전체를 숨기고 시안 기반 풀-스크린 로그인 게이트 표시
   if (!state.session) {
+    siteHeader?.classList.add('hidden');
     mainNav?.classList.add('hidden');
     badge?.classList.add('hidden');
   } else {
+    siteHeader?.classList.remove('hidden');
     mainNav?.classList.remove('hidden');
     badge?.classList.remove('hidden');
     // 학생 로그인 시에는 교사 대시보드 탭 숨김
@@ -235,6 +238,7 @@ async function handleLogout() {
     await api('/api/auth/logout', { method: 'POST' });
     state.session = null;
     state.students = [];
+    state.authModalTab = 'student';
     state.writeRecipientId = null;
     state.writeTopicId = null;
     showToast('로그아웃되었습니다.');
@@ -272,7 +276,7 @@ function render() {
 }
 
 // ==========================================================
-// 0. 비로그인 전용 게이트 (학생 이름 일절 비노출, 번호만 선택)
+// 0. 비로그인 전용 스플릿 게이트 (시안 1 기반, 학생 이름 비노출)
 // ==========================================================
 
 function renderLoginGateView(container) {
@@ -283,23 +287,31 @@ function renderLoginGateView(container) {
   }
 
   container.innerHTML = `
-    <div style="max-width:480px;margin:28px auto 0;">
-      <section class="card" style="padding:0;overflow:hidden;box-shadow:var(--shadow-md);">
-        <div style="padding:26px 24px 18px;text-align:center;border-bottom:1px solid var(--border);background:var(--bg-subtle);">
-          <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:4px;">${escapeHtml(state.settings.className)}</div>
-          <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:-0.02em;">우리 반 칭찬 보드</h1>
-          <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);">
-            학급 구성원 보호를 위해 로그인 후 이용할 수 있습니다.
-          </p>
+    <div class="login-gate-wrap">
+      <div class="login-gate-visual">
+        <span class="gate-class-pill">${escapeHtml(state.settings.className)}</span>
+        <h1 class="gate-title">우리 반 칭찬 보드</h1>
+        <p class="gate-desc">
+          친구의 따뜻한 말 한마디와 고마움으로 채워가는 우리 반의 기록.<br />
+          학급 구성원 보호를 위해 로그인 후 이용할 수 있습니다.
+        </p>
+        <div class="gate-art-card">
+          <img
+            src="/assets/hero-classroom.jpg"
+            alt="햇살이 드는 교실 창가 책상 위의 파스텔 포스트잇과 연필 일러스트"
+            class="gate-art-img"
+          />
+        </div>
+      </div>
+
+      <section class="login-gate-card" aria-label="로그인 및 이용신청">
+        <div class="gate-tabs" role="tablist">
+          <button id="gateTabStudent" class="gate-tab ${tab === 'student' ? 'active' : ''}" type="button" role="tab" aria-selected="${tab === 'student'}">학생 로그인</button>
+          <button id="gateTabRegister" class="gate-tab ${tab === 'register' ? 'active' : ''}" type="button" role="tab" aria-selected="${tab === 'register'}">이용신청</button>
+          <button id="gateTabTeacher" class="gate-tab ${tab === 'teacher' ? 'active' : ''}" type="button" role="tab" aria-selected="${tab === 'teacher'}">교사 로그인</button>
         </div>
 
-        <div class="modal-tabs" role="tablist">
-          <button id="gateTabStudent" class="modal-tab ${tab === 'student' ? 'active' : ''}" type="button">학생 로그인</button>
-          <button id="gateTabRegister" class="modal-tab ${tab === 'register' ? 'active' : ''}" type="button">이용신청</button>
-          <button id="gateTabTeacher" class="modal-tab ${tab === 'teacher' ? 'active' : ''}" type="button">교사 로그인</button>
-        </div>
-
-        <div id="gateTabBody" style="padding:22px 24px 26px;"></div>
+        <div id="gateTabBody"></div>
       </section>
     </div>
   `;
@@ -345,17 +357,17 @@ function renderHomeView(container) {
               : '한 해 동안 함께한 친구들에게 따뜻한 칭찬과 고마움을 남겨 보세요. 작성한 글은 선생님 확인 후 함께 공개됩니다.'
           }
         </p>
-      </div>
-      <div class="hero-actions">
-        ${
-          !state.session
-            ? `<button id="heroStudentLogin" class="btn btn-primary" type="button">학생 로그인하고 칭찬 쓰기</button>
-               <button id="heroTeacherLogin" class="btn btn-secondary" type="button">교사 대시보드</button>`
-            : isStudent
+        <div class="hero-actions">
+          ${
+            isStudent
               ? `<button id="heroWriteBtn" class="btn btn-primary" type="button">친구에게 칭찬 쓰기</button>
                  <button id="heroMyBtn" class="btn btn-secondary" type="button">내가 쓴 글 모아보기</button>`
               : `<button id="heroAdminBtn" class="btn btn-warm" type="button">교사 대시보드 열기</button>`
-        }
+          }
+        </div>
+      </div>
+      <div class="hero-art-thumb">
+        <img src="/assets/hero-classroom.jpg" alt="교실 창가와 파스텔 포스트잇 일러스트" />
       </div>
     </section>
 
