@@ -1033,7 +1033,14 @@ function renderAdminView(container) {
   container.innerHTML = `
     <div class="admin-top-bar">
       <div>
-        <h1 class="section-title" style="font-size:24px;">교사 대시보드</h1>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h1 class="section-title" style="font-size:24px;">교사 대시보드</h1>
+          ${
+            data.dbMode === 'postgres'
+              ? `<span class="status-badge status-public">영구 DB 연결됨 (PostgreSQL)</span>`
+              : `<span class="status-badge" style="background:var(--warm-soft);color:#9a4720;border:1px solid #eabaa1;">로컬 임시 저장 (DATABASE_URL 미설정)</span>`
+          }
+        </div>
         <p class="section-sub">메시지 검수(ON/OFF), 학생별 작성 현황 확인, 공개 전환 및 행동특성 참고용 엑셀 다운로드</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

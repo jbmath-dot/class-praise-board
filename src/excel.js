@@ -1,31 +1,29 @@
 const ExcelJS = require('exceljs');
-const { db, TOPICS, getSettings } = require('./db');
+const { queryAll, TOPICS, getSettings } = require('./db');
 
 async function buildStudentBehaviorWorkbook() {
-  const settings = getSettings();
-  const students = db
-    .prepare("SELECT id, student_number, name FROM students WHERE status = 'approved' ORDER BY student_number ASC, id ASC")
-    .all();
+  const settings = await getSettings();
+  const students = await queryAll(
+    "SELECT id, student_number, name FROM students WHERE status = 'approved' ORDER BY student_number ASC, id ASC"
+  );
 
-  const visibleMessages = db
-    .prepare(`
-      SELECT
-        m.id,
-        m.topic,
-        m.content,
-        m.created_at,
-        m.recipient_id,
-        r.student_number AS recipient_number,
-        r.name AS recipient_name,
-        a.student_number AS author_number,
-        a.name AS author_name
-      FROM messages m
-      JOIN students r ON r.id = m.recipient_id
-      JOIN students a ON a.id = m.author_id
-      WHERE m.is_visible = 1
-      ORDER BY r.student_number ASC, m.topic ASC, m.id ASC
-    `)
-    .all();
+  const visibleMessages = await queryAll(`
+    SELECT
+      m.id,
+      m.topic,
+      m.content,
+      m.created_at,
+      m.recipient_id,
+      r.student_number AS recipient_number,
+      r.name AS recipient_name,
+      a.student_number AS author_number,
+      a.name AS author_name
+    FROM messages m
+    JOIN students r ON r.id = m.recipient_id
+    JOIN students a ON a.id = m.author_id
+    WHERE m.is_visible = 1
+    ORDER BY r.student_number ASC, m.topic ASC, m.id ASC
+  `);
 
   const topicLabelMap = Object.fromEntries(TOPICS.map((t) => [t.id, t.label]));
 
