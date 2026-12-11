@@ -182,6 +182,7 @@ function renderHeader() {
   document.title = `${state.settings.className} — 온라인 학급 교류 프로그램`;
 
   const mainNav = document.querySelector('.main-nav');
+  const navAdmin = document.getElementById('navAdmin');
   const badge = document.getElementById('statusBadge');
 
   // 비로그인 상태에서는 상단 메뉴와 상태 배지를 숨김 (학생 정보 및 내부 구조 비공개)
@@ -191,6 +192,8 @@ function renderHeader() {
   } else {
     mainNav?.classList.remove('hidden');
     badge?.classList.remove('hidden');
+    // 학생 로그인 시에는 교사 대시보드 탭 숨김
+    navAdmin?.classList.toggle('hidden', state.session.role !== 'teacher');
   }
 
   if (state.settings.isPublic) {
