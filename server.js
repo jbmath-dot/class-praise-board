@@ -391,8 +391,9 @@ app.post('/api/messages', requireStudent, async (req, res) => {
 
   try {
     const ts = nowKstString();
+    // 새 메시지는 기본 비공개(OFF, is_visible = 0)로 저장되어 교사 검수 후 ON 처리해야 공개됨
     const id = await insertAndGetId(
-      'INSERT INTO messages (author_id, recipient_id, topic, content, is_visible, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+      'INSERT INTO messages (author_id, recipient_id, topic, content, is_visible, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)',
       [authorId, targetId, topic, trimmed, ts, ts]
     );
 
@@ -433,7 +434,8 @@ app.put('/api/messages/:id', requireStudent, async (req, res) => {
     return res.status(403).json({ error: '본인이 작성한 글만 수정할 수 있습니다.' });
   }
 
-  await execute('UPDATE messages SET content = ?, updated_at = ? WHERE id = ?', [
+  // 수정된 메시지는 재검수 대기(OFF, is_visible = 0)로 전환
+  await execute('UPDATE messages SET content = ?, is_visible = 0, updated_at = ? WHERE id = ?', [
     trimmed,
     nowKstString(),
     msgId,

@@ -682,7 +682,7 @@ function renderStudentView(container) {
           content: textarea.value,
         },
       });
-      showToast(`${student.name} 친구에게 따뜻한 마음을 남겼어요!`, 'success');
+      showToast(`${student.name} 친구에게 마음을 남겼어요! 선생님 검수 후 공개됩니다.`, 'success');
       await navigate('student', { studentId: student.id });
     } catch (err) {
       showToast(err.message, 'error');
@@ -859,7 +859,7 @@ function renderWriteView(container) {
           content: ta.value,
         },
       });
-      showToast(`${selectedFriend.name} 친구에게 메시지를 저장했어요!`, 'success');
+      showToast(`${selectedFriend.name} 친구에게 메시지를 저장했어요! 선생님 검수 후 공개됩니다.`, 'success');
       state.writeTopicId = null;
       await navigate('write');
     } catch (err) {
@@ -1090,11 +1090,11 @@ function renderAdminView(container) {
         <div class="stat-value">${data.stats.messageCount}개</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">검수 ON (공개·출력·엑셀 포함)</div>
+        <div class="stat-label">검수 완료 ON (공개·출력·엑셀 포함)</div>
         <div class="stat-value text-success">${data.stats.visibleCount}개</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">검수 OFF (제외됨)</div>
+        <div class="stat-label">검수 대기 OFF (비공개)</div>
         <div class="stat-value text-warm">${data.stats.hiddenCount}개</div>
       </div>
     </div>
@@ -1262,7 +1262,7 @@ function renderAdminModerationTab(panel, data) {
                         </td>
                         <td><strong>${m.recipient_number}번 ${escapeHtml(m.recipient_name)}</strong></td>
                         <td><span class="topic-chip chip-${topic.color}">${escapeHtml(topic.label)}</span></td>
-                        <td style="white-space:pre-wrap;line-height:1.55;">${escapeHtml(m.content)}</td>
+                        <td style="white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere;word-break:break-word;max-width:420px;">${escapeHtml(m.content)}</td>
                         <td>${m.author_number}번 ${escapeHtml(m.author_name)}</td>
                         <td>
                           <div style="display:flex;gap:6px;">

@@ -912,12 +912,14 @@ button {
 
 .sticky-note {
   position: relative;
+  max-width: 100%;
   padding: 24px 22px 20px;
   border-radius: 10px 10px 16px 10px;
   box-shadow: var(--shadow-note);
   transform: rotate(var(--rot, 0deg)) translate(var(--tx, 0px), var(--ty, 0px));
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   border: 1px solid rgba(0, 0, 0, 0.05);
+  overflow-wrap: anywhere;
 }
 
 .sticky-note:hover {
@@ -965,7 +967,8 @@ button {
   line-height: 1.72;
   color: #1f2924;
   white-space: pre-wrap;
-  word-break: keep-all;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .sticky-footer {
@@ -1053,6 +1056,8 @@ button {
   font-size: 15px;
   color: var(--ink-primary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* ==========================================================
