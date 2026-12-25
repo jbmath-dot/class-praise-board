@@ -141,6 +141,7 @@ async function initDb() {
         name TEXT NOT NULL,
         pin TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'approved',
+        is_board_public INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT ''
       );
 
@@ -151,6 +152,7 @@ async function initDb() {
         topic TEXT NOT NULL,
         content TEXT NOT NULL,
         is_visible INTEGER NOT NULL DEFAULT 0,
+        is_hidden_by_recipient INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT '',
         UNIQUE(author_id, recipient_id, topic),
@@ -163,6 +165,9 @@ async function initDb() {
         student_id INTEGER,
         created_at TEXT NOT NULL
       );
+
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS is_board_public INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_hidden_by_recipient INTEGER NOT NULL DEFAULT 0;
     `);
   } else {
     sqliteDb.exec(`
@@ -177,6 +182,7 @@ async function initDb() {
         name TEXT NOT NULL,
         pin TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'approved',
+        is_board_public INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT ''
       );
 
@@ -187,6 +193,7 @@ async function initDb() {
         topic TEXT NOT NULL,
         content TEXT NOT NULL,
         is_visible INTEGER NOT NULL DEFAULT 0,
+        is_hidden_by_recipient INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (author_id) REFERENCES students(id) ON DELETE CASCADE,
@@ -203,9 +210,16 @@ async function initDb() {
       );
     `);
 
-    const cols = sqliteDb.prepare('PRAGMA table_info(students)').all();
-    if (!cols.some((c) => c.name === 'status')) {
+    const stuCols = sqliteDb.prepare('PRAGMA table_info(students)').all();
+    if (!stuCols.some((c) => c.name === 'status')) {
       sqliteDb.exec("ALTER TABLE students ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'");
+    }
+    if (!stuCols.some((c) => c.name === 'is_board_public')) {
+      sqliteDb.exec('ALTER TABLE students ADD COLUMN is_board_public INTEGER NOT NULL DEFAULT 0');
+    }
+    const msgCols = sqliteDb.prepare('PRAGMA table_info(messages)').all();
+    if (!msgCols.some((c) => c.name === 'is_hidden_by_recipient')) {
+      sqliteDb.exec('ALTER TABLE messages ADD COLUMN is_hidden_by_recipient INTEGER NOT NULL DEFAULT 0');
     }
   }
 

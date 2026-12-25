@@ -118,7 +118,7 @@ app.get('/api/bootstrap', async (req, res) => {
   }
 
   const students = await queryAll(
-    "SELECT id, student_number, name FROM students WHERE status = 'approved' ORDER BY student_number ASC, id ASC"
+    "SELECT id, student_number, name, is_board_public FROM students WHERE status = 'approved' ORDER BY student_number ASC, id ASC"
   );
 
   const myWrittenMap = {};
@@ -133,15 +133,18 @@ app.get('/api/bootstrap', async (req, res) => {
     }
   }
 
-  const visibleCountMap = {};
-  if (settings.isPublic || session.role === 'teacher') {
-    const rows = await queryAll(
-      'SELECT recipient_id, COUNT(*) AS cnt FROM messages WHERE is_visible = 1 GROUP BY recipient_id'
-    );
-    for (const r of rows) {
-      visibleCountMap[r.recipient_id] = Number(r.cnt);
-    }
-  }
+  // 교사/본인용 ON 전체 개수 + 친구 공개용(당사자 미숨김) 개수
+  const allOnRows = await queryAll(
+    'SELECT recipient_id, COUNT(*) AS cnt FROM messages WHERE is_visible = 1 GROUP BY recipient_id'
+  );
+  const allOnMap = {};
+  for (const r of allOnRows) allOnMap[r.recipient_id] = Number(r.cnt);
+
+  const sharedRows = await queryAll(
+    'SELECT recipient_id, COUNT(*) AS cnt FROM messages WHERE is_visible = 1 AND is_hidden_by_recipient = 0 GROUP BY recipient_id'
+  );
+  const sharedMap = {};
+  for (const r of sharedRows) sharedMap[r.recipient_id] = Number(r.cnt);
 
   res.json({
     settings: {
@@ -154,13 +157,25 @@ app.get('/api/bootstrap', async (req, res) => {
       session.role === 'teacher'
         ? { role: 'teacher' }
         : { role: 'student', student: session.student },
-    students: students.map((s) => ({
-      id: Number(s.id),
-      student_number: Number(s.student_number),
-      name: s.name,
-      myTopics: myWrittenMap[s.id] || [],
-      visibleCount: visibleCountMap[s.id] ?? null,
-    })),
+    students: students.map((s) => {
+      const sid = Number(s.id);
+      const isBoardPublic = Number(s.is_board_public) === 1;
+      const isSelf = session.role === 'student' && session.studentId === sid;
+      let visibleCount = null;
+      if (session.role === 'teacher' || isSelf) {
+        visibleCount = allOnMap[sid] || 0;
+      } else if (isBoardPublic) {
+        visibleCount = sharedMap[sid] || 0;
+      }
+      return {
+        id: sid,
+        student_number: Number(s.student_number),
+        name: s.name,
+        isBoardPublic,
+        myTopics: myWrittenMap[sid] || [],
+        visibleCount,
+      };
+    }),
   });
 });
 
@@ -271,7 +286,7 @@ app.get('/api/students/:id/board', async (req, res) => {
 
   const recipientId = Number(req.params.id);
   const student = await queryOne(
-    "SELECT id, student_number, name FROM students WHERE id = ? AND status = 'approved'",
+    "SELECT id, student_number, name, is_board_public FROM students WHERE id = ? AND status = 'approved'",
     [recipientId]
   );
 
@@ -282,29 +297,55 @@ app.get('/api/students/:id/board', async (req, res) => {
   const settings = await getSettings();
   const isTeacher = session.role === 'teacher';
   const isStudent = session.role === 'student';
+  const isOwner = isStudent && session.studentId === recipientId;
+  const isBoardPublic = Number(student.is_board_public) === 1;
+
+  // 본인·교사는 검수 ON 메시지를 항상 열람 가능; 다른 친구는 당사자가 공개(is_board_public=1)한 경우에만 열람 가능
+  const canViewBoard = isTeacher || isOwner || isBoardPublic;
 
   let publicMessages = [];
-  if (settings.isPublic || isTeacher) {
-    publicMessages = await queryAll(
-      `
-        SELECT
-          m.id,
-          m.topic,
-          m.content,
-          m.created_at,
-          a.student_number AS author_number,
-          a.name AS author_name
-        FROM messages m
-        JOIN students a ON a.id = m.author_id
-        WHERE m.recipient_id = ? AND m.is_visible = 1
-        ORDER BY m.id ASC
-      `,
-      [recipientId]
-    );
+  if (canViewBoard) {
+    const sql =
+      isTeacher || isOwner
+        ? `
+          SELECT
+            m.id,
+            m.topic,
+            m.content,
+            m.is_hidden_by_recipient,
+            m.created_at,
+            a.student_number AS author_number,
+            a.name AS author_name
+          FROM messages m
+          JOIN students a ON a.id = m.author_id
+          WHERE m.recipient_id = ? AND m.is_visible = 1
+          ORDER BY m.id ASC
+        `
+        : `
+          SELECT
+            m.id,
+            m.topic,
+            m.content,
+            m.is_hidden_by_recipient,
+            m.created_at,
+            a.student_number AS author_number,
+            a.name AS author_name
+          FROM messages m
+          JOIN students a ON a.id = m.author_id
+          WHERE m.recipient_id = ? AND m.is_visible = 1 AND m.is_hidden_by_recipient = 0
+          ORDER BY m.id ASC
+        `;
+
+    const rows = await queryAll(sql, [recipientId]);
+    publicMessages = rows.map((m) => ({
+      ...m,
+      id: Number(m.id),
+      is_hidden_by_recipient: Number(m.is_hidden_by_recipient) === 1,
+    }));
   }
 
   let myMessages = [];
-  if (isStudent && session.studentId !== recipientId) {
+  if (isStudent && !isOwner) {
     myMessages = await queryAll(
       `
         SELECT id, topic, content, created_at, updated_at
@@ -321,13 +362,43 @@ app.get('/api/students/:id/board', async (req, res) => {
       id: Number(student.id),
       student_number: Number(student.student_number),
       name: student.name,
+      isBoardPublic,
     },
     isPublic: settings.isPublic,
     allowWriting: settings.allowWriting,
-    canViewBoard: settings.isPublic || isTeacher,
+    isOwner,
+    isBoardPublic,
+    canViewBoard,
     publicMessages,
     myMessages,
   });
+});
+
+// 학생 본인이 자신의 보드 친구 공개 여부 설정
+app.patch('/api/my-board/settings', requireStudent, async (req, res) => {
+  const { isBoardPublic } = req.body || {};
+  const val = isBoardPublic ? 1 : 0;
+  await execute('UPDATE students SET is_board_public = ? WHERE id = ?', [
+    val,
+    req.session.studentId,
+  ]);
+  res.json({ ok: true, isBoardPublic: Boolean(val) });
+});
+
+// 학생 본인이 받은 메시지 중 친구에게 가릴/보일 메시지 개별 선택
+app.patch('/api/my-board/messages/:id/visibility', requireStudent, async (req, res) => {
+  const msgId = Number(req.params.id);
+  const { isHiddenByRecipient } = req.body || {};
+  const val = isHiddenByRecipient ? 1 : 0;
+
+  const info = await execute(
+    'UPDATE messages SET is_hidden_by_recipient = ? WHERE id = ? AND recipient_id = ? AND is_visible = 1',
+    [val, msgId, req.session.studentId]
+  );
+  if (info.changes === 0) {
+    return res.status(404).json({ error: '해당 메시지를 찾을 수 없습니다.' });
+  }
+  res.json({ ok: true, id: msgId, isHiddenByRecipient: Boolean(val) });
 });
 
 app.get('/api/my-messages', requireStudent, async (req, res) => {

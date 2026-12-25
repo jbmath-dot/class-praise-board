@@ -360,7 +360,8 @@ function renderHomeView(container) {
         <div class="hero-actions">
           ${
             isStudent
-              ? `<button id="heroWriteBtn" class="btn btn-primary" type="button">친구에게 칭찬 쓰기</button>
+              ? `<button id="heroMyBoardBtn" class="btn btn-primary" type="button">내 칭찬 보드 보기</button>
+                 <button id="heroWriteBtn" class="btn btn-secondary" type="button">친구에게 칭찬 쓰기</button>
                  <button id="heroMyBtn" class="btn btn-secondary" type="button">내가 쓴 글 모아보기</button>`
               : `<button id="heroAdminBtn" class="btn btn-warm" type="button">교사 대시보드 열기</button>`
           }
@@ -405,24 +406,34 @@ function renderHomeView(container) {
               .join('');
 
             let metaText = '눌러서 페이지 들어가기';
+            let boardBadge = '';
             if (isSelf) {
-              metaText = state.settings.isPublic
-                ? `내 칭찬 보드 보기 (${s.visibleCount ?? 0}개)`
-                : '본인 페이지 (자기 자신에겐 작성 불가)';
-            } else if (state.settings.isPublic || isTeacher) {
-              metaText = `공개된 포스트잇 ${s.visibleCount ?? 0}개`;
+              metaText = `내 칭찬 보드 보기 (${s.visibleCount ?? 0}개)`;
+              boardBadge = s.isBoardPublic
+                ? '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">공개 중</span>'
+                : '<span class="self-tag">나 · 비공개</span>';
+            } else if (isTeacher) {
+              metaText = `검수 ON 포스트잇 ${s.visibleCount ?? 0}개`;
+              boardBadge = s.isBoardPublic
+                ? '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">친구 공개</span>'
+                : '';
             } else if (isStudent) {
-              metaText =
-                s.myTopics.length > 0
-                  ? `내가 남긴 주제 ${s.myTopics.length}/${state.topics.length}`
-                  : '아직 작성한 글이 없어요';
+              if (s.isBoardPublic) {
+                boardBadge = '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">보드 공개</span>';
+                metaText = `공개 보드 ${s.visibleCount ?? 0}개 · 내가 쓴 주제 ${s.myTopics.length}/${state.topics.length}`;
+              } else {
+                metaText =
+                  s.myTopics.length > 0
+                    ? `내가 남긴 주제 ${s.myTopics.length}/${state.topics.length}`
+                    : '아직 작성한 글이 없어요';
+              }
             }
 
             return `
               <button class="student-card ${isSelf ? 'is-self' : ''}" data-student-id="${s.id}" type="button">
                 <div class="student-card-top">
                   <span class="student-num-badge">${s.student_number}번</span>
-                  ${isSelf ? '<span class="self-tag">나</span>' : ''}
+                  ${boardBadge}
                 </div>
                 <div class="student-card-name">${escapeHtml(s.name)}</div>
                 ${isStudent && !isSelf ? `<div class="topic-dots">${dotsHtml}</div>` : ''}
@@ -439,6 +450,9 @@ function renderHomeView(container) {
   document.getElementById('heroTeacherLogin')?.addEventListener('click', () => openAuthModal('teacher'));
   document.getElementById('heroWriteBtn')?.addEventListener('click', () => navigate('write'));
   document.getElementById('heroMyBtn')?.addEventListener('click', () => navigate('my-messages'));
+  document.getElementById('heroMyBoardBtn')?.addEventListener('click', () => {
+    if (myId) navigate('student', { studentId: myId });
+  });
   document.getElementById('heroAdminBtn')?.addEventListener('click', () => navigate('admin'));
 
   container.querySelectorAll('.student-card').forEach((card) => {
@@ -452,18 +466,40 @@ function renderHomeView(container) {
 // 포스트잇 보드 HTML 생성 (단일 & 일괄 인쇄 공용)
 // ==========================================================
 
-function buildStickyNoteHtml(msg, index) {
+function buildStickyNoteHtml(msg, index, options = {}) {
   const topic = getTopicById(msg.topic);
   const jitter = getNoteJitter(msg.id, index);
+  const isOwner = Boolean(options.isOwner);
+  const isHidden = Boolean(msg.is_hidden_by_recipient);
+  const slotClass = isOwner && isHidden ? 'sticky-slot note-hidden-slot' : 'sticky-slot';
+  const noteClass = `sticky-note sticky-${topic.color}${isOwner && isHidden ? ' is-hidden-by-owner' : ''}`;
+
   return `
-    <div class="sticky-slot">
+    <div class="${slotClass}">
       <article
-        class="sticky-note sticky-${topic.color}"
+        class="${noteClass}"
         style="--rot:${jitter.rot}deg; --tx:${jitter.tx}px; --ty:${jitter.ty}px; --tape-rot:${jitter.tapeRot}deg;"
       >
-        <span class="sticky-topic">${escapeHtml(topic.label)}</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:11px;">
+          <span class="sticky-topic" style="margin-bottom:0;">${escapeHtml(topic.label)}</span>
+          ${
+            isOwner && isHidden
+              ? '<span class="owner-hidden-badge no-print">친구에게 가려짐</span>'
+              : ''
+          }
+        </div>
         <p class="sticky-content">${escapeHtml(msg.content)}</p>
-        <div class="sticky-footer">
+        <div class="sticky-footer" style="${isOwner ? 'justify-content:space-between;' : ''}">
+          ${
+            isOwner
+              ? `<button
+                  type="button"
+                  class="note-hide-btn no-print"
+                  data-msg-id="${msg.id}"
+                  data-hidden="${isHidden ? '1' : '0'}"
+                >${isHidden ? '다시 보이기' : '친구에게 가리기'}</button>`
+              : ''
+          }
           <span class="sticky-author">From. ${escapeHtml(msg.author_name)}</span>
         </div>
       </article>
@@ -472,7 +508,7 @@ function buildStickyNoteHtml(msg, index) {
 }
 
 // ==========================================================
-// 2. 학생별 페이지 (비정형 포스트잇 보드 + 인쇄 + 바로 글쓰기)
+// 2. 학생별 페이지 (비정형 포스트잇 보드 + 당사자 공개/가리기 + 인쇄 + 바로 글쓰기)
 // ==========================================================
 
 function renderStudentView(container) {
@@ -482,10 +518,12 @@ function renderStudentView(container) {
     return;
   }
 
-  const { student, canViewBoard, publicMessages, myMessages, allowWriting } = board;
+  const { student, canViewBoard, isOwner, isBoardPublic, publicMessages, myMessages, allowWriting } = board;
   const isStudent = state.session && state.session.role === 'student';
   const isTeacher = state.session && state.session.role === 'teacher';
-  const isSelf = isStudent && state.session.student.id === student.id;
+  const isSelf = Boolean(isOwner);
+  const hiddenCount = publicMessages.filter((m) => m.is_hidden_by_recipient).length;
+  const visibleToFriendsCount = publicMessages.length - hiddenCount;
 
   const writtenTopicSet = new Set(myMessages.map((m) => m.topic));
   const availableTopics = state.topics.filter((t) => !writtenTopicSet.has(t.id));
@@ -508,6 +546,37 @@ function renderStudentView(container) {
       </div>
     </div>
 
+    ${
+      isSelf
+        ? `
+        <section class="card no-print owner-privacy-bar" style="margin-bottom:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:16px;font-weight:700;color:var(--ink-primary);margin-bottom:4px;">
+                내 칭찬 보드 공개 설정
+              </div>
+              <p style="margin:0;font-size:14px;color:var(--ink-secondary);word-break:keep-all;">
+                기본적으로 내 페이지는 나만 볼 수 있어요. 스위치를 켜면 친구들도 볼 수 있으며, 아래 포스트잇에서 가리고 싶은 메시지는 개별적으로 가릴 수 있습니다.
+                ${
+                  hiddenCount > 0
+                    ? `<br /><strong style="color:var(--warm);">현재 ${hiddenCount}개의 메시지를 친구들에게 가려 두었습니다. (친구 공개 시 ${visibleToFriendsCount}개 표시)</strong>`
+                    : ''
+                }
+              </p>
+            </div>
+            <label class="toggle-switch" style="background:var(--bg-subtle);padding:10px 15px;border-radius:12px;border:1px solid var(--border);">
+              <input type="checkbox" id="toggleMyBoardPublic" ${isBoardPublic ? 'checked' : ''} />
+              <span class="toggle-track"></span>
+              <span class="toggle-label-text ${isBoardPublic ? 'toggle-on-text' : 'toggle-off-text'}" style="min-width:98px;">
+                ${isBoardPublic ? '친구들에게 공개 중' : '비공개 (나만 보기)'}
+              </span>
+            </label>
+          </div>
+        </section>
+      `
+        : ''
+    }
+
     <!-- 포스트잇 보드 영역 (인쇄 대상) -->
     <section class="board-paper" id="studentBoardPaper">
       <div class="board-paper-header">
@@ -518,8 +587,8 @@ function renderStudentView(container) {
         <div class="board-meta-info">
           ${
             canViewBoard
-              ? `친구들이 남긴 따뜻한 메시지 ${publicMessages.length}개`
-              : '선생님 검수 후 공개 예정'
+              ? `친구들이 남긴 따뜻한 메시지 ${isSelf ? publicMessages.length : visibleToFriendsCount}개`
+              : '당사자 비공개 상태'
           }
         </div>
       </div>
@@ -528,25 +597,20 @@ function renderStudentView(container) {
         canViewBoard
           ? publicMessages.length > 0
             ? `<div class="sticky-board">
-                ${publicMessages.map((m, idx) => buildStickyNoteHtml(m, idx)).join('')}
+                ${publicMessages.map((m, idx) => buildStickyNoteHtml(m, idx, { isOwner: isSelf })).join('')}
               </div>`
             : `<div class="private-notice">
-                <h3>아직 공개된 포스트잇이 없어요</h3>
+                <h3>아직 도착한 포스트잇이 없어요</h3>
                 <p>친구들이 메시지를 남기고 선생님이 검수(ON)하면 이곳에 포스트잇이 붙습니다.</p>
               </div>`
           : `<div class="private-notice">
-              <h3>친구들의 메시지는 아직 비밀이에요</h3>
-              <p>모든 친구들이 마음을 담아 글을 적고 선생님이 확인한 뒤, 이곳에 예쁜 포스트잇으로 함께 공개됩니다.</p>
-              ${
-                !state.session
-                  ? `<div style="margin-top:16px;"><button id="boardLoginBtn" class="btn btn-primary btn-sm" type="button">학생 로그인하고 글 남기기</button></div>`
-                  : ''
-              }
+              <h3>${escapeHtml(student.name)} 친구의 칭찬 보드는 현재 비공개예요</h3>
+              <p>각자의 칭찬 보드는 본인만 볼 수 있으며, 당사자가 직접 공개로 전환한 경우에만 친구들도 볼 수 있습니다.</p>
             </div>`
       }
     </section>
 
-    <!-- 로그인한 학생이 이 친구에게 남긴 글 (비공개 기간에도 본인 작성 글만 확인 가능) -->
+    <!-- 로그인한 학생이 이 친구에게 남긴 글 (비공개 상태에서도 본인 작성 글만 확인 가능) -->
     ${
       isStudent && !isSelf && myMessages.length > 0
         ? `
@@ -635,22 +699,59 @@ function renderStudentView(container) {
           }
         </section>
       `
-        : isSelf
-          ? `<section class="card no-print" style="margin-top:22px;background:var(--bg-subtle);">
-              <p style="margin:0;font-size:14px;color:var(--ink-secondary);">
-                자기 자신의 페이지에는 글을 남길 수 없어요. 다른 친구들의 페이지를 골라 따뜻한 메시지를 남겨 보세요!
-              </p>
-            </section>`
-          : ''
+        : ''
     }
   `;
 
   document.getElementById('backHomeBtn')?.addEventListener('click', () => navigate('home'));
   document.getElementById('backAdminBtn')?.addEventListener('click', () => navigate('admin'));
-  document.getElementById('boardLoginBtn')?.addEventListener('click', () => openAuthModal('student'));
   document.getElementById('printBoardBtn')?.addEventListener('click', () => {
     document.body.classList.remove('printing-bulk');
     window.print();
+  });
+
+  // 당사자: 내 보드 친구 공개 ON/OFF
+  document.getElementById('toggleMyBoardPublic')?.addEventListener('change', async (e) => {
+    const nextPublic = e.target.checked;
+    try {
+      await api('/api/my-board/settings', {
+        method: 'PATCH',
+        body: { isBoardPublic: nextPublic },
+      });
+      showToast(
+        nextPublic
+          ? '내 칭찬 보드를 친구들에게 공개했어요! (가린 메시지는 표시되지 않아요)'
+          : '내 칭찬 보드를 비공개(나만 보기)로 변경했어요.',
+        'success'
+      );
+      await navigate('student', { studentId: student.id });
+    } catch (err) {
+      showToast(err.message, 'error');
+      e.target.checked = !nextPublic;
+    }
+  });
+
+  // 당사자: 개별 포스트잇 가리기 / 다시 보이기
+  container.querySelectorAll('.note-hide-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const msgId = Number(btn.dataset.msgId);
+      const currentlyHidden = btn.dataset.hidden === '1';
+      try {
+        await api(`/api/my-board/messages/${msgId}/visibility`, {
+          method: 'PATCH',
+          body: { isHiddenByRecipient: !currentlyHidden },
+        });
+        showToast(
+          !currentlyHidden
+            ? '이 메시지를 친구들에게 가렸습니다. (나에게는 계속 보여요)'
+            : '이 메시지를 다시 친구들에게 보이도록 설정했습니다.',
+          'success'
+        );
+        await navigate('student', { studentId: student.id });
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
   });
 
   const topicBtns = container.querySelectorAll('#studentPageTopicBtns .topic-btn:not(:disabled)');

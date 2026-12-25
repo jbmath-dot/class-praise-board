@@ -987,6 +987,39 @@ button {
   color: #3f4c45;
 }
 
+.sticky-note.is-hidden-by-owner {
+  opacity: 0.58;
+  border-style: dashed;
+  filter: saturate(0.5);
+}
+
+.owner-hidden-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #9a4720;
+  background: var(--warm-soft);
+  border: 1px solid #eabaa1;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.note-hide-btn {
+  border: 1px solid rgba(30, 41, 35, 0.16);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+}
+
+.note-hide-btn:hover {
+  background: #ffffff;
+  color: var(--ink-primary);
+  border-color: var(--accent);
+}
+
 /* 비공개 안내 박스 */
 .private-notice {
   text-align: center;
@@ -1530,7 +1563,8 @@ button {
     print-color-adjust: exact !important;
   }
 
-  .no-print {
+  .no-print,
+  .note-hidden-slot {
     display: none !important;
   }
 
