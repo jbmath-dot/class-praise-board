@@ -1203,6 +1203,7 @@ function renderAdminView(container) {
     <div class="admin-tabs">
       <button class="admin-tab-btn ${state.admin.tab === 'moderation' ? 'active' : ''}" data-admin-tab="moderation" type="button">메시지 검수 (ON/OFF)</button>
       <button class="admin-tab-btn ${state.admin.tab === 'matrix' ? 'active' : ''}" data-admin-tab="matrix" type="button">작성 현황 대시보드</button>
+      <button class="admin-tab-btn ${state.admin.tab === 'graph' ? 'active' : ''}" data-admin-tab="graph" type="button">교우관계</button>
       <button class="admin-tab-btn ${state.admin.tab === 'students' ? 'active' : ''}" data-admin-tab="students" type="button">
         학생 명단 & 승인${data.stats.pendingCount > 0 ? `<span class="badge-pending">${data.stats.pendingCount}</span>` : ''}
       </button>
@@ -1252,6 +1253,8 @@ function renderAdminView(container) {
     renderAdminModerationTab(panel, data);
   } else if (state.admin.tab === 'matrix') {
     renderAdminMatrixTab(panel, data);
+  } else if (state.admin.tab === 'graph') {
+    renderAdminGraphTab(panel, data);
   } else if (state.admin.tab === 'students') {
     renderAdminStudentsTab(panel, data);
   } else if (state.admin.tab === 'qr') {
@@ -1259,6 +1262,553 @@ function renderAdminView(container) {
   } else if (state.admin.tab === 'settings') {
     renderAdminSettingsTab(panel, data);
   }
+}
+
+// ==========================================================
+// 교사 전용: 교우관계 친밀도 다중그래프 분석 & 렌더링
+// ==========================================================
+
+const WARMTH_KEYWORDS = [
+  '같이', '함께', '항상', '늘', '고마워', '고맙', '재밌', '재미', '웃', '최고',
+  '내년에도', '행복', '위로', '고민', '소중', '든든', '친절', '감동', '좋아',
+  '배려', '응원', '즐거', '오래', '친해', '베프', '단짝', '감사', '사랑', '멋져', '멋있',
+];
+
+function analyzeRelationships(students, allMessages, onlyVisible) {
+  const messages = onlyVisible ? allMessages.filter((m) => m.is_visible) : allMessages;
+  const directedMap = new Map();
+  const recvCountMap = new Map();
+  const sentCountMap = new Map();
+
+  for (const s of students) {
+    recvCountMap.set(s.id, 0);
+    sentCountMap.set(s.id, 0);
+  }
+
+  for (const m of messages) {
+    const key = `${m.author_id}->${m.recipient_id}`;
+    if (!directedMap.has(key)) directedMap.set(key, []);
+    directedMap.get(key).push(m);
+    sentCountMap.set(m.author_id, (sentCountMap.get(m.author_id) || 0) + 1);
+    recvCountMap.set(m.recipient_id, (recvCountMap.get(m.recipient_id) || 0) + 1);
+  }
+
+  const pairs = [];
+  const studentLinks = new Map();
+  for (const s of students) {
+    studentLinks.set(s.id, { high: [], mid: [], low: [] });
+  }
+
+  for (let i = 0; i < students.length; i++) {
+    for (let j = i + 1; j < students.length; j++) {
+      const a = students[i];
+      const b = students[j];
+      const ab = directedMap.get(`${a.id}->${b.id}`) || [];
+      const ba = directedMap.get(`${b.id}->${a.id}`) || [];
+      const combined = [...ab, ...ba];
+      const totalCount = combined.length;
+      const isMutual = ab.length > 0 && ba.length > 0;
+
+      // 친밀도 점수 산출 (0 ~ 100)
+      let score = 0;
+      let keywordHits = 0;
+      let avgLen = 0;
+
+      if (totalCount > 0) {
+        if (isMutual) score += 32; // 양방향 상호 교류 가산
+        score += Math.min(36, totalCount * 12); // 작성 건수(주제 다양성)
+        const totalChars = combined.reduce((acc, m) => acc + String(m.content || '').trim().length, 0);
+        avgLen = Math.round(totalChars / totalCount);
+        score += Math.min(16, Math.round(avgLen / 4)); // 글의 정성/구체성
+
+        const fullText = combined.map((m) => m.content || '').join(' ');
+        for (const kw of WARMTH_KEYWORDS) {
+          if (fullText.includes(kw)) keywordHits++;
+        }
+        score += Math.min(16, keywordHits * 4); // 친밀 표현 가산
+      }
+
+      score = Math.min(100, score);
+
+      let level = 'low'; // 하 (파랑)
+      if (score >= 55) level = 'high'; // 상 (빨강)
+      else if (score >= 25) level = 'mid'; // 중 (노랑)
+
+      const pairKey = `${a.id}-${b.id}`;
+      const pair = {
+        key: pairKey,
+        a,
+        b,
+        ab,
+        ba,
+        totalCount,
+        isMutual,
+        score,
+        avgLen,
+        keywordHits,
+        level,
+      };
+      pairs.push(pair);
+
+      studentLinks.get(a.id)[level].push({ other: b, pair });
+      studentLinks.get(b.id)[level].push({ other: a, pair });
+    }
+  }
+
+  return { pairs, studentLinks, recvCountMap, sentCountMap };
+}
+
+function computeGraphPositions(students, pairs, layout, width, height) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const n = students.length;
+  const radius = Math.min(width, height) * 0.39;
+  const pos = new Map();
+
+  // 기본 원형 배치
+  students.forEach((s, idx) => {
+    const angle = (2 * Math.PI * idx) / Math.max(1, n) - Math.PI / 2;
+    pos.set(s.id, {
+      x: cx + radius * Math.cos(angle),
+      y: cy + radius * Math.sin(angle),
+      vx: 0,
+      vy: 0,
+    });
+  });
+
+  if (layout !== 'cluster' || n <= 2) {
+    return pos;
+  }
+
+  // 친밀도 클러스터 Force-directed 배치 (친한 학생끼리 가까이 모이도록)
+  const pad = 54;
+  for (let iter = 0; iter < 140; iter++) {
+    // 노드 간 반발력 (겹침 방지)
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const p1 = pos.get(students[i].id);
+        const p2 = pos.get(students[j].id);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.max(18, Math.hypot(dx, dy));
+        const repulse = 2600 / (dist * dist);
+        const fx = (dx / dist) * repulse;
+        const fy = (dy / dist) * repulse;
+        p1.vx -= fx;
+        p1.vy -= fy;
+        p2.vx += fx;
+        p2.vy += fy;
+      }
+    }
+
+    // 친밀도에 따른 인력
+    for (const pair of pairs) {
+      if (pair.level === 'low') continue;
+      const p1 = pos.get(pair.a.id);
+      const p2 = pos.get(pair.b.id);
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const ideal = pair.level === 'high' ? 115 : 195;
+      const strength = pair.level === 'high' ? 0.045 : 0.015;
+      const force = (dist - ideal) * strength;
+      const fx = (dx / dist) * force;
+      const fy = (dy / dist) * force;
+      p1.vx += fx;
+      p1.vy += fy;
+      p2.vx -= fx;
+      p2.vy -= fy;
+    }
+
+    // 중심 중력 + 감쇠 + 경계 유지
+    for (const s of students) {
+      const p = pos.get(s.id);
+      p.vx += (cx - p.x) * 0.008;
+      p.vy += (cy - p.y) * 0.008;
+      p.vx *= 0.82;
+      p.vy *= 0.82;
+      p.x = Math.max(pad, Math.min(width - pad, p.x + p.vx));
+      p.y = Math.max(pad, Math.min(height - pad, p.y + p.vy));
+    }
+  }
+
+  return pos;
+}
+
+function makeCurvedEdgePath(x1, y1, x2, y2, curveOffset, nodeRadius = 21) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  const ux = dx / dist;
+  const uy = dy / dist;
+
+  // 시작/끝 점을 노드 원 테두리에 맞춤
+  const sx = x1 + ux * nodeRadius;
+  const sy = y1 + uy * nodeRadius;
+  const ex = x2 - ux * (nodeRadius + 4);
+  const ey = y2 - uy * (nodeRadius + 4);
+
+  if (curveOffset === 0) {
+    return `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+  }
+
+  // 수직 법선 벡터로 곡선 제어점 계산
+  const mx = (sx + ex) / 2;
+  const my = (sy + ey) / 2;
+  const nx = -uy;
+  const ny = ux;
+  const cx = mx + nx * curveOffset;
+  const cy = my + ny * curveOffset;
+
+  return `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+}
+
+function renderAdminGraphTab(panel, data) {
+  const g = state.admin.graph;
+  const students = data.students || [];
+
+  if (students.length < 2) {
+    panel.innerHTML = `<section class="card"><p style="margin:0;color:var(--ink-muted);">교우관계 그래프를 그리려면 최소 2명 이상의 학생이 필요합니다.</p></section>`;
+    return;
+  }
+
+  const { pairs, studentLinks, recvCountMap } = analyzeRelationships(
+    students,
+    data.messages || [],
+    g.onlyVisible
+  );
+
+  const highCount = pairs.filter((p) => p.level === 'high').length;
+  const midCount = pairs.filter((p) => p.level === 'mid').length;
+  const lowCount = pairs.filter((p) => p.level === 'low').length;
+
+  const isolatedStudents = students.filter(
+    (s) => studentLinks.get(s.id).high.length === 0 && studentLinks.get(s.id).mid.length === 0
+  );
+
+  const W = 780;
+  const H = 640;
+  const positions = computeGraphPositions(students, pairs, g.layout, W, H);
+
+  const colorMap = {
+    high: '#e05252',
+    mid: '#e5a91a',
+    low: '#4a8fe7',
+  };
+
+  // 표시할 엣지 필터링 (파랑 → 노랑 → 빨강 순으로 그려서 친한 빨강선이 가장 선명하게 위로 올라오도록)
+  const orderRank = { low: 0, mid: 1, high: 2 };
+  const visiblePairs = pairs
+    .filter((p) => {
+      if (p.level === 'high' && !g.showHigh) return false;
+      if (p.level === 'mid' && !g.showMid) return false;
+      if (p.level === 'low' && !g.showLow) return false;
+      return true;
+    })
+    .sort((a, b) => orderRank[a.level] - orderRank[b.level]);
+
+  const selectedStuId = g.selectedStudentId;
+  const selectedPairKey = g.selectedPairKey;
+
+  // 다중그래프 엣지 SVG 생성 (양방향이면 A→B, B→A 두 가닥 곡선으로 표현!)
+  const edgesSvg = visiblePairs
+    .map((pair) => {
+      const pA = positions.get(pair.a.id);
+      const pB = positions.get(pair.b.id);
+      const color = colorMap[pair.level];
+      const isSelectedPair = selectedPairKey === pair.key;
+      const isTouchSelectedStu =
+        selectedStuId && (pair.a.id === selectedStuId || pair.b.id === selectedStuId);
+
+      let opacity = pair.level === 'high' ? 0.85 : pair.level === 'mid' ? 0.72 : 0.24;
+      if (selectedStuId) {
+        opacity = isTouchSelectedStu ? (pair.level === 'low' ? 0.65 : 0.95) : 0.06;
+      } else if (selectedPairKey) {
+        opacity = isSelectedPair ? 1 : 0.1;
+      }
+
+      const baseWidth = pair.level === 'high' ? 2.6 : pair.level === 'mid' ? 2.0 : 1.15;
+      const strokeWidth = isSelectedPair ? baseWidth + 1.4 : baseWidth;
+
+      const paths = [];
+      if (pair.isMutual) {
+        // 양방향 다중 엣지: A→B 곡선 + B→A 반대 방향 곡선
+        const d1 = makeCurvedEdgePath(pA.x, pA.y, pB.x, pB.y, 18);
+        const d2 = makeCurvedEdgePath(pB.x, pB.y, pA.x, pA.y, 18);
+        paths.push(
+          `<path class="graph-edge" data-pair-key="${pair.key}" d="${d1}" stroke="${color}" stroke-width="${strokeWidth}" opacity="${opacity}" marker-end="url(#arrow-${pair.level})"><title>${escapeHtml(pair.a.name)} → ${escapeHtml(pair.b.name)} (${pair.ab.length}건)</title></path>`
+        );
+        paths.push(
+          `<path class="graph-edge" data-pair-key="${pair.key}" d="${d2}" stroke="${color}" stroke-width="${strokeWidth}" opacity="${opacity}" marker-end="url(#arrow-${pair.level})"><title>${escapeHtml(pair.b.name)} → ${escapeHtml(pair.a.name)} (${pair.ba.length}건)</title></path>`
+        );
+      } else if (pair.ab.length > 0) {
+        // 단방향 A→B
+        const d = makeCurvedEdgePath(pA.x, pA.y, pB.x, pB.y, 10);
+        paths.push(
+          `<path class="graph-edge" data-pair-key="${pair.key}" d="${d}" stroke="${color}" stroke-width="${strokeWidth}" opacity="${opacity}" marker-end="url(#arrow-${pair.level})"><title>${escapeHtml(pair.a.name)} → ${escapeHtml(pair.b.name)} (${pair.ab.length}건)</title></path>`
+        );
+      } else if (pair.ba.length > 0) {
+        // 단방향 B→A
+        const d = makeCurvedEdgePath(pB.x, pB.y, pA.x, pA.y, 10);
+        paths.push(
+          `<path class="graph-edge" data-pair-key="${pair.key}" d="${d}" stroke="${color}" stroke-width="${strokeWidth}" opacity="${opacity}" marker-end="url(#arrow-${pair.level})"><title>${escapeHtml(pair.b.name)} → ${escapeHtml(pair.a.name)} (${pair.ba.length}건)</title></path>`
+        );
+      } else {
+        // 교류 없음 (하 · 파랑)
+        const d = makeCurvedEdgePath(pA.x, pA.y, pB.x, pB.y, 0);
+        paths.push(
+          `<path class="graph-edge" data-pair-key="${pair.key}" d="${d}" stroke="${color}" stroke-width="${strokeWidth}" stroke-dasharray="4 4" opacity="${opacity}"><title>${escapeHtml(pair.a.name)} ↔ ${escapeHtml(pair.b.name)} (교류 없음 · 하)</title></path>`
+        );
+      }
+      return paths.join('');
+    })
+    .join('');
+
+  // 학생 노드 SVG 생성
+  const nodesSvg = students
+    .map((s) => {
+      const p = positions.get(s.id);
+      const links = studentLinks.get(s.id);
+      const highCnt = links.high.length;
+      const isSelected = selectedStuId === s.id;
+      const isConnectedToSelected =
+        selectedStuId &&
+        visiblePairs.some(
+          (pr) =>
+            (pr.a.id === selectedStuId && pr.b.id === s.id) ||
+            (pr.b.id === selectedStuId && pr.a.id === s.id)
+        );
+      const nodeOpacity = !selectedStuId || isSelected || isConnectedToSelected ? 1 : 0.32;
+      const r = Math.min(24, 17 + Math.min(7, Math.floor((recvCountMap.get(s.id) || 0) / 2)));
+      const strokeColor = isSelected ? '#2d5e4e' : highCnt > 0 ? '#e05252' : '#94a3b8';
+      const fillColor = isSelected ? '#e6f0eb' : '#ffffff';
+
+      return `
+        <g class="graph-node" data-student-id="${s.id}" opacity="${nodeOpacity}">
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${isSelected ? 3.5 : 2}" />
+          <text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e2923">${s.student_number}</text>
+          <text x="${p.x.toFixed(1)}" y="${(p.y + r + 14).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#1e2923">${escapeHtml(s.name)}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  // 우측 상세 사이드바 내용 구성
+  let sidebarHtml = '';
+  if (selectedPairKey) {
+    const pair = pairs.find((p) => p.key === selectedPairKey);
+    if (pair) {
+      const levelLabel = pair.level === 'high' ? '상 (친함)' : pair.level === 'mid' ? '중 (보통)' : '하 (안친함·교류 적음)';
+      sidebarHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+          <h3 style="margin:0;font-size:17px;">${pair.a.student_number}번 ${escapeHtml(pair.a.name)} ↔ ${pair.b.student_number}번 ${escapeHtml(pair.b.name)}</h3>
+          <button id="clearGraphSelection" class="btn btn-secondary btn-sm" type="button" style="min-height:32px;padding:4px 10px;font-size:12px;">초기화</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <span class="rel-badge rel-${pair.level}">${levelLabel}</span>
+          <span style="font-size:13px;color:var(--ink-secondary);font-weight:600;">친밀도 ${pair.score}점</span>
+          <span style="font-size:12.5px;color:var(--ink-muted);">${pair.isMutual ? '양방향 교류' : pair.totalCount > 0 ? '단방향 교류' : '교류 없음'}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--ink-muted);background:var(--bg-subtle);padding:10px 12px;border-radius:10px;margin-bottom:14px;">
+          총 ${pair.totalCount}건 (평균 ${pair.avgLen}자 · 친밀 표현 ${pair.keywordHits}회)
+        </div>
+        ${
+          pair.totalCount === 0
+            ? `<p style="font-size:14px;color:var(--ink-muted);margin:0;">서로 남긴 메시지가 아직 없습니다.</p>`
+            : `<div style="display:grid;gap:10px;">
+                ${[...pair.ab, ...pair.ba]
+                  .map((m) => {
+                    const t = getTopicById(m.topic);
+                    return `
+                      <div class="my-msg-item">
+                        <div class="my-msg-item-head">
+                          <span style="font-size:12.5px;font-weight:700;">${escapeHtml(m.author_name)} → ${escapeHtml(m.recipient_name)}</span>
+                          <span class="topic-chip chip-${t.color}">${escapeHtml(t.shortLabel)}</span>
+                        </div>
+                        <p class="my-msg-content" style="font-size:13.5px;">${escapeHtml(m.content)}</p>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+        }
+      `;
+    }
+  } else if (selectedStuId) {
+    const stu = students.find((s) => s.id === selectedStuId);
+    const links = studentLinks.get(selectedStuId);
+    if (stu && links) {
+      const renderGroup = (title, badgeClass, items) => `
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
+            <span class="rel-badge ${badgeClass}">${title} (${items.length}명)</span>
+          </div>
+          ${
+            items.length === 0
+              ? `<p style="margin:0;font-size:13px;color:var(--ink-muted);">해당 친구가 없습니다.</p>`
+              : `<div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${items
+                    .sort((x, y) => y.pair.score - x.pair.score)
+                    .map(
+                      ({ other, pair }) =>
+                        `<button class="rel-friend-btn inspect-pair-btn" data-pair-key="${pair.key}" type="button">${other.student_number}번 ${escapeHtml(other.name)} <span style="font-size:11px;color:var(--ink-muted);">${pair.score}점</span></button>`
+                    )
+                    .join('')}
+                </div>`
+          }
+        </div>
+      `;
+
+      sidebarHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+          <h3 style="margin:0;font-size:18px;">${stu.student_number}번 ${escapeHtml(stu.name)} 교우관계</h3>
+          <button id="clearGraphSelection" class="btn btn-secondary btn-sm" type="button" style="min-height:32px;padding:4px 10px;font-size:12px;">전체 보기</button>
+        </div>
+        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);">친구 이름을 누르면 두 학생이 주고받은 실제 메시지를 볼 수 있습니다.</p>
+        ${renderGroup('상 · 친함', 'rel-high', links.high)}
+        ${renderGroup('중 · 보통', 'rel-mid', links.mid)}
+        ${renderGroup('하 · 안친함/교류 적음', 'rel-low', links.low)}
+      `;
+    }
+  } else {
+    sidebarHtml = `
+      <h3 style="margin:0 0 8px;font-size:17px;">교우관계 분석 안내</h3>
+      <p style="margin:0 0 14px;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">
+        학생들이 서로 남긴 메시지의 <strong>양방향 상호성, 작성 건수, 글의 구체성, 친밀 표현</strong>을 종합해 친밀도를 <strong>상·중·하</strong>로 구분했습니다.
+      </p>
+      <div style="display:grid;gap:8px;margin-bottom:16px;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;padding:8px 11px;border-radius:10px;background:#fef2f2;color:#b91c1c;">
+          <strong>빨강선 · 상 (친함, 55점↑)</strong><span>${highCount}쌍</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 11px;border-radius:10px;background:#fefce8;color:#92400e;">
+          <strong>노랑선 · 중 (보통, 25~54점)</strong><span>${midCount}쌍</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 11px;border-radius:10px;background:#eff6ff;color:#1d4ed8;">
+          <strong>파랑선 · 하 (안친함, 24점↓)</strong><span>${lowCount}쌍</span>
+        </div>
+      </div>
+      <div style="font-size:13px;color:var(--ink-secondary);background:var(--bg-subtle);padding:12px;border-radius:12px;margin-bottom:14px;">
+        <strong>사용 팁:</strong><br />
+        • <strong>학생 점 클릭</strong> → 그 학생의 친한/보통/안친한 친구만 강조<br />
+        • <strong>연결선 클릭</strong> → 두 학생이 주고받은 실제 글 확인<br />
+        • <strong>이중 곡선(화살표 2개)</strong> → 서로 글을 주고받은 양방향 관계
+      </div>
+      ${
+        isolatedStudents.length > 0
+          ? `<div style="padding:12px;border-radius:12px;background:var(--warm-soft);border:1px solid #eabaa1;">
+              <div style="font-size:13px;font-weight:700;color:#9a4720;margin-bottom:6px;">관심이 필요한 학생 (상·중 연결 0명)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${isolatedStudents
+                  .map(
+                    (s) =>
+                      `<button class="rel-friend-btn select-stu-btn" data-student-id="${s.id}" type="button">${s.student_number}번 ${escapeHtml(s.name)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>`
+          : `<div style="padding:10px 12px;border-radius:12px;background:var(--success-soft);color:var(--success);font-size:13px;font-weight:600;">모든 학생이 1명 이상의 친구와 교류(상·중)하고 있습니다.</div>`
+      }
+    `;
+  }
+
+  panel.innerHTML = `
+    <div class="graph-toolbar">
+      <div class="graph-toggle-group">
+        <label class="edge-toggle-pill pill-high ${g.showHigh ? 'active' : ''}">
+          <input type="checkbox" id="graphToggleHigh" ${g.showHigh ? 'checked' : ''} />
+          <span class="swatch" style="background:#e05252;"></span>
+          <span>친함 · 빨강선 (${highCount})</span>
+        </label>
+        <label class="edge-toggle-pill pill-mid ${g.showMid ? 'active' : ''}">
+          <input type="checkbox" id="graphToggleMid" ${g.showMid ? 'checked' : ''} />
+          <span class="swatch" style="background:#e5a91a;"></span>
+          <span>보통 · 노랑선 (${midCount})</span>
+        </label>
+        <label class="edge-toggle-pill pill-low ${g.showLow ? 'active' : ''}">
+          <input type="checkbox" id="graphToggleLow" ${g.showLow ? 'checked' : ''} />
+          <span class="swatch" style="background:#4a8fe7;"></span>
+          <span>안친함 · 파랑선 (${lowCount})</span>
+        </label>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <select id="graphLayoutSelect" class="select" style="width:auto;min-height:38px;padding:6px 12px;font-size:13.5px;">
+          <option value="circle" ${g.layout === 'circle' ? 'selected' : ''}>원형 배치 (전체 보기)</option>
+          <option value="cluster" ${g.layout === 'cluster' ? 'selected' : ''}>친밀도 모임 배치 (그룹 파악)</option>
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-secondary);cursor:pointer;">
+          <input type="checkbox" id="graphOnlyVisible" ${g.onlyVisible ? 'checked' : ''} />
+          검수 ON 글만 반영
+        </label>
+      </div>
+    </div>
+
+    <div class="graph-layout">
+      <section class="graph-stage-card">
+        <svg class="graph-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="학급 교우관계 친밀도 다중그래프">
+          <defs>
+            <marker id="arrow-high" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#e05252" />
+            </marker>
+            <marker id="arrow-mid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#e5a91a" />
+            </marker>
+            <marker id="arrow-low" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#4a8fe7" />
+            </marker>
+          </defs>
+          <g class="edges-layer">${edgesSvg}</g>
+          <g class="nodes-layer">${nodesSvg}</g>
+        </svg>
+      </section>
+
+      <aside class="graph-sidebar">${sidebarHtml}</aside>
+    </div>
+  `;
+
+  document.getElementById('graphToggleHigh').addEventListener('change', (e) => {
+    g.showHigh = e.target.checked;
+    renderAdminGraphTab(panel, data);
+  });
+  document.getElementById('graphToggleMid').addEventListener('change', (e) => {
+    g.showMid = e.target.checked;
+    renderAdminGraphTab(panel, data);
+  });
+  document.getElementById('graphToggleLow').addEventListener('change', (e) => {
+    g.showLow = e.target.checked;
+    renderAdminGraphTab(panel, data);
+  });
+  document.getElementById('graphLayoutSelect').addEventListener('change', (e) => {
+    g.layout = e.target.value;
+    renderAdminGraphTab(panel, data);
+  });
+  document.getElementById('graphOnlyVisible').addEventListener('change', (e) => {
+    g.onlyVisible = e.target.checked;
+    renderAdminGraphTab(panel, data);
+  });
+
+  panel.querySelectorAll('.graph-node, .select-stu-btn').forEach((el) => {
+    el.addEventListener('click', () => {
+      const sid = Number(el.dataset.studentId);
+      g.selectedPairKey = null;
+      g.selectedStudentId = g.selectedStudentId === sid ? null : sid;
+      renderAdminGraphTab(panel, data);
+    });
+  });
+
+  panel.querySelectorAll('.graph-edge, .inspect-pair-btn').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      g.selectedPairKey = el.dataset.pairKey;
+      renderAdminGraphTab(panel, data);
+    });
+  });
+
+  document.getElementById('clearGraphSelection')?.addEventListener('click', () => {
+    g.selectedStudentId = null;
+    g.selectedPairKey = null;
+    renderAdminGraphTab(panel, data);
+  });
 }
 
 function getFilteredAdminMessages(messages) {
