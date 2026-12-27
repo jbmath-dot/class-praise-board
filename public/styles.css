@@ -1641,6 +1641,8 @@ button {
 .graph-svg {
   width: 100%;
   height: auto;
+  aspect-ratio: 780 / 640;
+  min-height: 320px;
   display: block;
   background: #fcfbf8;
   border-radius: 14px;

@@ -1745,7 +1745,7 @@ function renderAdminGraphTab(panel, data) {
 
     <div class="graph-layout">
       <section class="graph-stage-card">
-        <svg class="graph-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="학급 교우관계 친밀도 다중그래프">
+        <svg class="graph-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="학급 교우관계 친밀도 다중그래프">
           <defs>
             <marker id="arrow-high" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
               <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#e05252" />
