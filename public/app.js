@@ -1487,9 +1487,17 @@ function renderAdminGraphTab(panel, data) {
     g.onlyVisible
   );
 
-  const highCount = pairs.filter((p) => p.level === 'high').length;
-  const midCount = pairs.filter((p) => p.level === 'mid').length;
-  const lowCount = pairs.filter((p) => p.level === 'low').length;
+  const selectedStuId = g.selectedStudentId;
+  const selectedPairKey = g.selectedPairKey;
+
+  // 학생이 선택된 경우 그 학생이 포함된 관계(선)만 남기고 나머지 선은 완전히 숨김
+  const scopedPairs = selectedStuId
+    ? pairs.filter((p) => p.a.id === selectedStuId || p.b.id === selectedStuId)
+    : pairs;
+
+  const highCount = scopedPairs.filter((p) => p.level === 'high').length;
+  const midCount = scopedPairs.filter((p) => p.level === 'mid').length;
+  const lowCount = scopedPairs.filter((p) => p.level === 'low').length;
 
   const isolatedStudents = students.filter(
     (s) => studentLinks.get(s.id).high.length === 0 && studentLinks.get(s.id).mid.length === 0
@@ -1507,7 +1515,7 @@ function renderAdminGraphTab(panel, data) {
 
   // 표시할 엣지 필터링 (파랑 → 노랑 → 빨강 순으로 그려서 친한 빨강선이 가장 선명하게 위로 올라오도록)
   const orderRank = { low: 0, mid: 1, high: 2 };
-  const visiblePairs = pairs
+  const visiblePairs = scopedPairs
     .filter((p) => {
       if (p.level === 'high' && !g.showHigh) return false;
       if (p.level === 'mid' && !g.showMid) return false;
@@ -1516,9 +1524,6 @@ function renderAdminGraphTab(panel, data) {
     })
     .sort((a, b) => orderRank[a.level] - orderRank[b.level]);
 
-  const selectedStuId = g.selectedStudentId;
-  const selectedPairKey = g.selectedPairKey;
-
   // 다중그래프 엣지 SVG 생성 (양방향이면 A→B, B→A 두 가닥 곡선으로 표현!)
   const edgesSvg = visiblePairs
     .map((pair) => {
@@ -1526,14 +1531,13 @@ function renderAdminGraphTab(panel, data) {
       const pB = positions.get(pair.b.id);
       const color = colorMap[pair.level];
       const isSelectedPair = selectedPairKey === pair.key;
-      const isTouchSelectedStu =
-        selectedStuId && (pair.a.id === selectedStuId || pair.b.id === selectedStuId);
 
       let opacity = pair.level === 'high' ? 0.85 : pair.level === 'mid' ? 0.72 : 0.24;
       if (selectedStuId) {
-        opacity = isTouchSelectedStu ? (pair.level === 'low' ? 0.65 : 0.95) : 0.06;
-      } else if (selectedPairKey) {
-        opacity = isSelectedPair ? 1 : 0.1;
+        opacity = pair.level === 'low' ? 0.65 : 0.95;
+      }
+      if (selectedPairKey) {
+        opacity = isSelectedPair ? 1 : 0.18;
       }
 
       const baseWidth = pair.level === 'high' ? 2.6 : pair.level === 'mid' ? 2.0 : 1.15;
