@@ -19,7 +19,7 @@ const state = {
   studentBoard: null,
   myMessages: [],
   admin: {
-    tab: 'moderation', // 'moderation' | 'matrix' | 'students' | 'settings'
+    tab: 'moderation', // 'moderation' | 'matrix' | 'graph' | 'students' | 'qr' | 'settings'
     data: null,
     filters: {
       recipientId: '',
@@ -27,6 +27,15 @@ const state = {
       topic: '',
       visibility: 'all', // 'all' | 'on' | 'off'
       query: '',
+    },
+    graph: {
+      showHigh: true,
+      showMid: true,
+      showLow: true,
+      layout: 'circle', // 'circle' | 'cluster'
+      onlyVisible: false,
+      selectedStudentId: null,
+      selectedPairKey: null,
     },
   },
   authModalTab: 'student',
@@ -1587,7 +1596,7 @@ function renderAdminGraphTab(panel, data) {
         <g class="graph-node" data-student-id="${s.id}" opacity="${nodeOpacity}">
           <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${isSelected ? 3.5 : 2}" />
           <text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e2923">${s.student_number}</text>
-          <text x="${p.x.toFixed(1)}" y="${(p.y + r + 14).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#1e2923">${escapeHtml(s.name)}</text>
+          <text x="${p.x.toFixed(1)}" y="${(p.y + r + 15).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#1e2923" stroke="#fcfbf8" stroke-width="4" paint-order="stroke">${escapeHtml(s.name)}</text>
         </g>
       `;
     })
