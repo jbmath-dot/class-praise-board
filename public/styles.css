@@ -2073,6 +2073,156 @@ button {
   background: var(--bg-subtle);
 }
 
+/* 배경음악(YouTube BGM) 컨트롤 필 & 미니 플레이어 */
+.bgm-control-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.16s ease;
+}
+
+.bgm-control-pill.is-playing {
+  border-color: var(--accent-border);
+  background: rgba(250, 253, 251, 0.94);
+}
+
+.bgm-control-pill.is-off {
+  opacity: 0.68;
+  background: var(--bg-subtle);
+}
+
+.bgm-pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 2px 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.bgm-control-pill.is-playing .bgm-pill-btn {
+  color: var(--accent);
+}
+
+.bgm-volume-slider {
+  width: 62px;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.bgm-expand-btn {
+  border: 1px solid var(--border);
+  background: rgba(246, 245, 239, 0.8);
+  color: var(--ink-secondary);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.bgm-expand-btn:hover {
+  background: #ffffff;
+  color: var(--ink-primary);
+  border-color: var(--accent-border);
+}
+
+.bgm-mini-panel {
+  position: fixed;
+  left: 18px;
+  bottom: 64px;
+  z-index: 66;
+  width: 256px;
+  background: rgba(255, 254, 249, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.bgm-mini-panel.is-collapsed {
+  opacity: 0.001;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+
+.bgm-mini-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+
+.bgm-mini-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bgm-mini-close {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  padding: 0 4px;
+  line-height: 1;
+}
+
+.bgm-mini-frame {
+  width: 256px;
+  height: 144px;
+  background: #1f2622;
+}
+
+.bgm-mini-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .ambient-fx-dock {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    gap: 6px;
+  }
+
+  .bgm-volume-slider {
+    width: 48px;
+  }
+
+  .bgm-mini-panel {
+    left: 10px;
+    bottom: 92px;
+  }
+}
+
 /* ==========================================================
    시안 6 · 담임교사 코튼 페이퍼 편지 + 압화 데이지 & 밀랍 왁스 실
    ========================================================== */

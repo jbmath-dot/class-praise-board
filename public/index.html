@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=18" />
+  <link rel="stylesheet" href="/styles.css?v=19" />
 </head>
 <body class="theme-botanical">
   <!-- 압화 아틀리에 모서리 수채화 장식 (클릭 방해 없음, 인쇄 제외) -->
@@ -102,16 +102,32 @@
     </div>
   </div>
 
+  <!-- 배경음악 미니 유튜브 플레이어 (인쇄 시 자동 숨김) -->
+  <aside id="bgmMiniPanel" class="bgm-mini-panel is-collapsed no-print" aria-label="배경음악 플레이어">
+    <div class="bgm-mini-header">
+      <span class="bgm-mini-title">🎵 공일오비 - 이젠 안녕</span>
+      <button id="bgmMiniCloseBtn" class="bgm-mini-close" type="button" aria-label="미니 플레이어 접기">▾</button>
+    </div>
+    <div class="bgm-mini-frame">
+      <div id="bgmYoutubeHost"></div>
+    </div>
+  </aside>
+
   <!-- 눈·하트·꽃잎·네잎클로버·폭죽 효과 오버레이 (클릭 방해 없음, 인쇄 시 자동 숨김) -->
   <canvas id="ambientFxCanvas" class="ambient-fx-canvas no-print" aria-hidden="true"></canvas>
   <div class="ambient-fx-dock no-print">
     <button id="ambientFxToggle" class="ambient-fx-toggle" type="button" aria-pressed="true" title="눈·하트·꽃잎·네잎클로버·폭죽 효과 켜기/끄기">❄♡🌸🍀✨ 효과 켜짐</button>
     <button id="soundFxToggle" class="ambient-fx-toggle" type="button" aria-pressed="true" title="포스트잇 접기/펼치기 효과음 켜기/끄기">🔊 효과음 켜짐</button>
+    <div class="bgm-control-pill" id="bgmControlPill">
+      <button id="bgmToggleBtn" class="bgm-pill-btn" type="button" aria-pressed="false" title="배경음악(공일오비 - 이젠 안녕) 켜기/끄기">🎵 BGM 켜기</button>
+      <input id="bgmVolumeSlider" class="bgm-volume-slider" type="range" min="0" max="100" value="35" aria-label="배경음악 볼륨" title="배경음악 볼륨 조절" />
+      <button id="bgmExpandBtn" class="bgm-expand-btn" type="button" aria-expanded="false" title="유튜브 미니 플레이어 열기/접기">▴</button>
+    </div>
   </div>
 
   <!-- 토스트 알림 -->
   <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
 
-  <script src="/app.js?v=18"></script>
+  <script src="/app.js?v=19"></script>
 </body>
 </html>

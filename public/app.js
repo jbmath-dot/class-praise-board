@@ -4201,9 +4201,280 @@ function initPaperSoundFx() {
   updateUI();
 }
 
+// ==========================================================
+// 배경음악 플레이어 (YouTube IFrame API · 공일오비 - 이젠 안녕)
+// ==========================================================
+
+function initClassBgmPlayer() {
+  const BGM_VIDEO_ID = 'ugqX0jZouhM';
+  const STORAGE_ENABLED = 'class_praise_bgm_enabled';
+  const STORAGE_VOLUME = 'class_praise_bgm_volume';
+
+  const pill = document.getElementById('bgmControlPill');
+  const toggleBtn = document.getElementById('bgmToggleBtn');
+  const volumeSlider = document.getElementById('bgmVolumeSlider');
+  const expandBtn = document.getElementById('bgmExpandBtn');
+  const miniPanel = document.getElementById('bgmMiniPanel');
+  const miniCloseBtn = document.getElementById('bgmMiniCloseBtn');
+  const hostEl = document.getElementById('bgmYoutubeHost');
+  if (!toggleBtn || !hostEl) return;
+
+  let desiredEnabled = true;
+  let volume = 35;
+  try {
+    const savedEnabled = localStorage.getItem(STORAGE_ENABLED);
+    if (savedEnabled === 'off') desiredEnabled = false;
+    else if (savedEnabled === 'on') desiredEnabled = true;
+
+    const savedVol = Number(localStorage.getItem(STORAGE_VOLUME));
+    if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 100) {
+      volume = Math.round(savedVol);
+    }
+  } catch {
+    // localStorage 무시
+  }
+
+  if (volumeSlider) volumeSlider.value = String(volume);
+
+  let player = null;
+  let playerReady = false;
+  let isPlaying = false;
+  let pendingPlay = false;
+  let hasError = false;
+  let errorNotified = false;
+  let miniExpanded = false;
+
+  function updateBgmUI() {
+    if (hasError) {
+      toggleBtn.textContent = '🎵 BGM 연결 안 됨';
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      pill?.classList.remove('is-playing');
+      pill?.classList.add('is-off');
+      return;
+    }
+
+    if (isPlaying) {
+      toggleBtn.textContent = '🎵 BGM 재생 중';
+      toggleBtn.setAttribute('aria-pressed', 'true');
+      pill?.classList.add('is-playing');
+      pill?.classList.remove('is-off');
+    } else if (desiredEnabled && pendingPlay) {
+      toggleBtn.textContent = '🎵 BGM 시작 중…';
+      toggleBtn.setAttribute('aria-pressed', 'true');
+      pill?.classList.remove('is-off');
+    } else if (desiredEnabled) {
+      toggleBtn.textContent = '🎵 BGM 켜기';
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      pill?.classList.remove('is-playing');
+      pill?.classList.remove('is-off');
+    } else {
+      toggleBtn.textContent = '🔇 BGM 꺼짐';
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      pill?.classList.remove('is-playing');
+      pill?.classList.add('is-off');
+    }
+  }
+
+  function setMiniExpanded(open) {
+    miniExpanded = Boolean(open);
+    miniPanel?.classList.toggle('is-collapsed', !miniExpanded);
+    if (expandBtn) {
+      expandBtn.setAttribute('aria-expanded', miniExpanded ? 'true' : 'false');
+      expandBtn.textContent = miniExpanded ? '▾' : '▴';
+    }
+  }
+
+  function startPlayback() {
+    if (hasError) return;
+    desiredEnabled = true;
+    pendingPlay = true;
+    updateBgmUI();
+
+    if (player && playerReady) {
+      try {
+        player.unMute();
+        player.setVolume(volume);
+        player.playVideo();
+      } catch {
+        // 무시
+      }
+    }
+  }
+
+  function pausePlayback() {
+    desiredEnabled = false;
+    pendingPlay = false;
+    isPlaying = false;
+    if (player && playerReady) {
+      try {
+        player.pauseVideo();
+      } catch {
+        // 무시
+      }
+    }
+    updateBgmUI();
+  }
+
+  function createYoutubePlayer() {
+    if (player || !window.YT || !window.YT.Player) return;
+    player = new window.YT.Player('bgmYoutubeHost', {
+      videoId: BGM_VIDEO_ID,
+      width: '256',
+      height: '144',
+      playerVars: {
+        autoplay: 0,
+        loop: 1,
+        playlist: BGM_VIDEO_ID,
+        controls: 1,
+        modestbranding: 1,
+        rel: 0,
+        playsinline: 1,
+        origin: window.location.origin,
+      },
+      events: {
+        onReady: (e) => {
+          playerReady = true;
+          try {
+            e.target.setVolume(volume);
+          } catch {
+            // 무시
+          }
+          if (desiredEnabled && pendingPlay) {
+            startPlayback();
+          }
+        },
+        onStateChange: (e) => {
+          const YTState = window.YT && window.YT.PlayerState;
+          if (!YTState) return;
+          if (e.data === YTState.PLAYING) {
+            isPlaying = true;
+            pendingPlay = false;
+            hasError = false;
+            try {
+              e.target.unMute();
+              e.target.setVolume(volume);
+            } catch {
+              // 무시
+            }
+            updateBgmUI();
+          } else if (e.data === YTState.PAUSED) {
+            isPlaying = false;
+            pendingPlay = false;
+            updateBgmUI();
+          } else if (e.data === YTState.ENDED) {
+            // 1시간 종료 시에도 자연스럽게 무한 반복
+            if (desiredEnabled) {
+              try {
+                e.target.seekTo(0, true);
+                e.target.playVideo();
+              } catch {
+                // 무시
+              }
+            }
+          }
+        },
+        onError: () => {
+          hasError = true;
+          isPlaying = false;
+          pendingPlay = false;
+          updateBgmUI();
+          if (!errorNotified) {
+            errorNotified = true;
+            showToast('유튜브 배경음악을 불러올 수 없습니다. (네트워크·유튜브 차단 여부 확인)', 'error');
+          }
+        },
+      },
+    });
+  }
+
+  function loadYoutubeApi() {
+    if (window.YT && window.YT.Player) {
+      createYoutubePlayer();
+      return;
+    }
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevReady === 'function') prevReady();
+      createYoutubePlayer();
+    };
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      document.head.appendChild(tag);
+    }
+  }
+
+  // 브라우저 자동재생 정책 준수: 첫 클릭/터치 시 BGM 자동 시작
+  function handleFirstGesture(e) {
+    if (!desiredEnabled || isPlaying || hasError) return;
+    if (e.target && e.target.closest && e.target.closest('#bgmControlPill')) return;
+    startPlayback();
+  }
+
+  document.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+
+  toggleBtn.addEventListener('click', () => {
+    if (hasError) {
+      hasError = false;
+      errorNotified = false;
+      if (!player) loadYoutubeApi();
+      startPlayback();
+      return;
+    }
+    if (isPlaying || (desiredEnabled && pendingPlay)) {
+      try {
+        localStorage.setItem(STORAGE_ENABLED, 'off');
+      } catch {
+        // 무시
+      }
+      pausePlayback();
+    } else {
+      try {
+        localStorage.setItem(STORAGE_ENABLED, 'on');
+      } catch {
+        // 무시
+      }
+      startPlayback();
+    }
+  });
+
+  volumeSlider?.addEventListener('input', () => {
+    volume = Number(volumeSlider.value);
+    try {
+      localStorage.setItem(STORAGE_VOLUME, String(volume));
+    } catch {
+      // 무시
+    }
+    if (player && playerReady) {
+      try {
+        if (volume === 0) player.mute();
+        else {
+          player.unMute();
+          player.setVolume(volume);
+        }
+      } catch {
+        // 무시
+      }
+    }
+  });
+
+  expandBtn?.addEventListener('click', () => {
+    setMiniExpanded(!miniExpanded);
+  });
+
+  miniCloseBtn?.addEventListener('click', () => {
+    setMiniExpanded(false);
+  });
+
+  updateBgmUI();
+  loadYoutubeApi();
+}
+
 (async function init() {
   bindGlobalEvents();
   initAmbientSnowHearts();
   initPaperSoundFx();
+  initClassBgmPlayer();
   await navigate('home');
 })();
