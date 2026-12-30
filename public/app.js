@@ -3104,6 +3104,364 @@ function initAmbientSnowHearts() {
     ctx.restore();
   }
 
+  // ---- 드물게 화려하게 터지는 폭죽 효과 ----
+  const FIREWORK_PALETTES = [
+    ['#ff5578', '#ff9b3d', '#f5c238', '#ff7aa8'],
+    ['#865ef2', '#e8529e', '#f5b838', '#48b2e8'],
+    ['#22b3a2', '#47a3f0', '#f5b935', '#ff6978'],
+    ['#ff654f', '#f5b42e', '#32ba74', '#9e63f2'],
+  ];
+
+  const fwShells = [];
+  const fwSparks = [];
+  const fwRings = [];
+  let nextFireworkAt = 0;
+
+  function scheduleNextFirework(now, isInitial) {
+    const delay = isInitial ? rand(2400, 4200) : rand(9500, 17500);
+    nextFireworkAt = now + delay;
+  }
+
+  function launchFirework(xOverride) {
+    const palette = pick(FIREWORK_PALETTES);
+    const startX =
+      typeof xOverride === 'number'
+        ? xOverride
+        : rand(width * 0.16, width * 0.84);
+    const targetX = Math.min(
+      width * 0.88,
+      Math.max(width * 0.12, startX + rand(-width * 0.08, width * 0.08))
+    );
+    const targetY = rand(height * 0.15, height * 0.42);
+    const riseFrames = rand(36, 48);
+    const vx = (targetX - startX) / riseFrames;
+    const vy = (targetY - (height + 10)) / riseFrames;
+
+    fwShells.push({
+      x: startX,
+      y: height + 10,
+      vx,
+      vy,
+      targetY,
+      color: palette[0],
+      palette,
+      trail: [],
+      age: 0,
+      maxAge: riseFrames,
+    });
+  }
+
+  function burstFirework(shell) {
+    const { x, y, palette } = shell;
+    const isNarrow = width < 640;
+    const scale = isNarrow ? 0.92 : 1.32;
+    const patternRoll = Math.random();
+    const pattern =
+      patternRoll < 0.25 ? 'heart' : patternRoll < 0.58 ? 'chrysanthemum' : 'willow';
+
+    // 터지는 순간 확장되는 빛 링 & 중심 플래시
+    fwRings.push({
+      x,
+      y,
+      radius: 6,
+      maxRadius: rand(78, 118) * scale,
+      color: palette[0],
+      accent: palette[2] || '#f5c238',
+      life: 0,
+      maxLife: 28,
+    });
+
+    if (pattern === 'heart') {
+      const count = isNarrow ? 32 : 44;
+      for (let i = 0; i < count; i++) {
+        const t = (Math.PI * 2 * i) / count;
+        const hx = 16 * Math.pow(Math.sin(t), 3);
+        const hy = -(
+          13 * Math.cos(t) -
+          5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) -
+          Math.cos(4 * t)
+        );
+        const speed = rand(0.28, 0.34) * scale;
+        fwSparks.push({
+          x,
+          y,
+          vx: hx * speed + rand(-0.28, 0.28),
+          vy: hy * speed + rand(-0.28, 0.28),
+          drag: 0.958,
+          gravity: 0.032,
+          color: i % 3 === 0 ? palette[2] : palette[0],
+          size: rand(2.3, 3.6),
+          life: 0,
+          maxLife: rand(60, 80),
+          twinkle: Math.random() < 0.75,
+          twinklePhase: rand(0, Math.PI * 2),
+          trail: [],
+          maxTrail: 8,
+        });
+      }
+      // 하트 안쪽 반짝임
+      for (let i = 0; i < 18; i++) {
+        const angle = rand(0, Math.PI * 2);
+        const spd = rand(1.0, 2.8) * scale;
+        fwSparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          drag: 0.945,
+          gravity: 0.03,
+          color: palette[2],
+          size: rand(1.8, 2.8),
+          life: 0,
+          maxLife: rand(44, 60),
+          twinkle: true,
+          twinklePhase: rand(0, Math.PI * 2),
+          trail: [],
+          maxTrail: 5,
+        });
+      }
+      return;
+    }
+
+    if (pattern === 'chrysanthemum') {
+      // 바깥쪽 화려한 메인 링
+      const outerCount = isNarrow ? 40 : 56;
+      for (let i = 0; i < outerCount; i++) {
+        const angle = (Math.PI * 2 * i) / outerCount + rand(-0.05, 0.05);
+        const spd = rand(4.0, 6.4) * scale;
+        fwSparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          drag: 0.956,
+          gravity: 0.044,
+          color: palette[i % palette.length],
+          size: rand(2.4, 3.8),
+          life: 0,
+          maxLife: rand(58, 82),
+          twinkle: Math.random() < 0.7,
+          twinklePhase: rand(0, Math.PI * 2),
+          trail: [],
+          maxTrail: 9,
+        });
+      }
+      // 안쪽 금빛 이중 링
+      const innerCount = isNarrow ? 18 : 26;
+      for (let i = 0; i < innerCount; i++) {
+        const angle = (Math.PI * 2 * i) / innerCount + rand(-0.06, 0.06);
+        const spd = rand(2.0, 3.4) * scale;
+        fwSparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          drag: 0.952,
+          gravity: 0.036,
+          color: palette[2],
+          size: rand(2.0, 3.0),
+          life: 0,
+          maxLife: rand(46, 64),
+          twinkle: true,
+          twinklePhase: rand(0, Math.PI * 2),
+          trail: [],
+          maxTrail: 6,
+        });
+      }
+      return;
+    }
+
+    // willow (길게 늘어지며 반짝이는 버들형 폭죽)
+    const count = isNarrow ? 42 : 60;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + rand(-0.08, 0.08);
+      const spd = rand(2.6, 6.2) * scale;
+      fwSparks.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        drag: 0.964,
+        gravity: 0.056,
+        color: i % 4 === 0 ? '#f5b838' : palette[i % palette.length],
+        size: rand(2.2, 3.4),
+        life: 0,
+        maxLife: rand(66, 92),
+        twinkle: true,
+        twinklePhase: rand(0, Math.PI * 2),
+        trail: [],
+        maxTrail: 11,
+      });
+    }
+  }
+
+  function drawSparkleStar(x, y, r, color, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, r);
+    ctx.quadraticCurveTo(0, 0, -r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, -r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function updateAndDrawFireworks(now, dt) {
+    if (!nextFireworkAt) {
+      scheduleNextFirework(now, true);
+    } else if (now >= nextFireworkAt && fwShells.length < 3 && fwSparks.length < 180) {
+      const firstX = rand(width * 0.16, width * 0.84);
+      launchFirework(firstX);
+      // 35% 확률로 반대편에서 한 발 더 터지는 2연발 연출
+      if (Math.random() < 0.35) {
+        const secondX =
+          firstX < width * 0.5
+            ? rand(width * 0.54, width * 0.84)
+            : rand(width * 0.16, width * 0.46);
+        window.setTimeout(() => {
+          if (enabled && !document.hidden) launchFirework(secondX);
+        }, Math.floor(rand(420, 680)));
+      }
+      scheduleNextFirework(now, false);
+    }
+
+    // 1) 상승 중인 폭죽 껍질
+    for (let i = fwShells.length - 1; i >= 0; i--) {
+      const s = fwShells[i];
+      s.trail.push({ x: s.x, y: s.y });
+      if (s.trail.length > 8) s.trail.shift();
+
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.age += dt;
+
+      if (s.trail.length > 1) {
+        ctx.save();
+        for (let t = 1; t < s.trail.length; t++) {
+          const ratio = t / s.trail.length;
+          ctx.strokeStyle = s.color;
+          ctx.globalAlpha = ratio * 0.55;
+          ctx.lineWidth = ratio * 2.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(s.trail[t - 1].x, s.trail[t - 1].y);
+          ctx.lineTo(s.trail[t].x, s.trail[t].y);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (s.age >= s.maxAge || s.y <= s.targetY) {
+        burstFirework(s);
+        fwShells.splice(i, 1);
+      }
+    }
+
+    // 2) 폭발 순간 확장 링 & 부드러운 중심 광채
+    for (let i = fwRings.length - 1; i >= 0; i--) {
+      const ring = fwRings[i];
+      ring.life += dt;
+      const progress = Math.min(1, ring.life / ring.maxLife);
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      const r = ring.radius + (ring.maxRadius - ring.radius) * easeOut;
+      const alpha = (1 - progress) * 0.45;
+
+      ctx.save();
+      if (progress < 0.45) {
+        const flashR = ring.maxRadius * 0.55 * (1 - progress);
+        const grad = ctx.createRadialGradient(ring.x, ring.y, 0, ring.x, ring.y, Math.max(1, flashR));
+        grad.addColorStop(0, ring.accent);
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.globalAlpha = (0.45 - progress) * 0.9;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, Math.max(1, flashR), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = Math.max(0.8, 2.2 * (1 - progress));
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (ring.life >= ring.maxLife) {
+        fwRings.splice(i, 1);
+      }
+    }
+
+    // 3) 터진 불꽃 입자 및 꼬리
+    for (let i = fwSparks.length - 1; i >= 0; i--) {
+      const sp = fwSparks[i];
+      sp.trail.push({ x: sp.x, y: sp.y });
+      if (sp.trail.length > sp.maxTrail) sp.trail.shift();
+
+      const dragFactor = Math.pow(sp.drag, dt);
+      sp.vx *= dragFactor;
+      sp.vy = sp.vy * dragFactor + sp.gravity * dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.life += dt;
+
+      const progress = sp.life / sp.maxLife;
+      if (progress >= 1) {
+        fwSparks.splice(i, 1);
+        continue;
+      }
+
+      const fade = progress < 0.7 ? 1 : 1 - (progress - 0.7) / 0.3;
+      const flicker =
+        sp.twinkle && progress > 0.35
+          ? 0.55 + 0.45 * Math.sin(sp.life * 0.65 + sp.twinklePhase)
+          : 1;
+      const alpha = Math.max(0, fade * flicker * 0.88);
+
+      // 꼬리 그리기
+      if (sp.trail.length > 1) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let t = 1; t < sp.trail.length; t++) {
+          const ratio = t / sp.trail.length;
+          ctx.strokeStyle = sp.color;
+          ctx.globalAlpha = alpha * ratio * 0.55;
+          ctx.lineWidth = Math.max(0.7, sp.size * ratio * 0.9);
+          ctx.beginPath();
+          ctx.moveTo(sp.trail[t - 1].x, sp.trail[t - 1].y);
+          ctx.lineTo(sp.trail[t].x, sp.trail[t].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 불꽃 머리 점
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.size * (1 - progress * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 후반부 반짝이는 4각 별빛 글린트
+      if (sp.twinkle && progress > 0.25 && progress < 0.88 && flicker > 0.82) {
+        drawSparkleStar(sp.x, sp.y, sp.size * 2.1, sp.color, alpha * 0.85);
+      }
+    }
+  }
+
   function step(now) {
     if (!enabled || document.hidden) {
       rafId = null;
@@ -3138,12 +3496,14 @@ function initAmbientSnowHearts() {
       else drawSnowDot(p);
     }
 
+    updateAndDrawFireworks(now, dt);
+
     rafId = window.requestAnimationFrame(step);
   }
 
   function updateToggleUI() {
     if (!toggleBtn) return;
-    toggleBtn.textContent = enabled ? '❄♡🌸🍀 효과 켜짐' : '❄♡🌸🍀 효과 꺼짐';
+    toggleBtn.textContent = enabled ? '❄♡🌸🍀✨ 효과 켜짐' : '❄♡🌸🍀✨ 효과 꺼짐';
     toggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     toggleBtn.classList.toggle('is-off', !enabled);
   }
@@ -3152,6 +3512,7 @@ function initAmbientSnowHearts() {
     if (rafId !== null) return;
     canvas.style.display = '';
     lastTime = 0;
+    nextFireworkAt = 0;
     rafId = window.requestAnimationFrame(step);
   }
 
@@ -3160,6 +3521,10 @@ function initAmbientSnowHearts() {
       window.cancelAnimationFrame(rafId);
       rafId = null;
     }
+    fwShells.length = 0;
+    fwSparks.length = 0;
+    fwRings.length = 0;
+    nextFireworkAt = 0;
     ctx.clearRect(0, 0, width, height);
     canvas.style.display = 'none';
   }
