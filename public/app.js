@@ -17,6 +17,7 @@ const state = {
   students: [],
   studentNumbers: [],
   studentBoard: null,
+  flippedNoteIds: new Set(),
   myMessages: [],
   admin: {
     tab: 'moderation', // 'moderation' | 'matrix' | 'graph' | 'students' | 'qr' | 'settings'
@@ -168,6 +169,9 @@ async function navigate(view, params = {}) {
     await loadBootstrap();
     if (state.session) {
       if (view === 'student' && state.selectedStudentId) {
+        if (!params.preserveFlipped) {
+          state.flippedNoteIds.clear();
+        }
         await loadStudentBoard(state.selectedStudentId);
       } else if (view === 'my-messages') {
         await loadMyMessages();
@@ -510,8 +514,84 @@ function renderHomeView(container) {
 }
 
 // ==========================================================
-// 포스트잇 보드 HTML 생성 (단일 & 일괄 인쇄 공용)
+// 압화 아틀리에 보태니컬 엽서 HTML 생성 (단일 & 일괄 인쇄 공용)
 // ==========================================================
+
+function getBotanicalCrestSvg(color) {
+  const strokeMap = {
+    mint: '#68856f',
+    peach: '#b17875',
+    yellow: '#a88f53',
+    sky: '#66849c',
+  };
+  const s = strokeMap[color] || '#68856f';
+
+  if (color === 'peach') {
+    return `<svg class="arch-sprig-svg" viewBox="0 0 64 26" fill="none" aria-hidden="true">
+      <path d="M18 22C24 17 30 13 36 8" stroke="${s}" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M27 15C24 12 24 8 27 7C29 9 29 12 27 15Z" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.5)"/>
+      <path d="M32 12C35 12 38 14 38 17C35 17 33 15 32 12Z" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.5)"/>
+      <circle cx="38" cy="7.5" r="2.2" stroke="${s}" stroke-width="1.15" fill="#fff"/>
+      <circle cx="42" cy="10" r="1.8" stroke="${s}" stroke-width="1.1" fill="#fff"/>
+      <circle cx="35.5" cy="11" r="1.7" stroke="${s}" stroke-width="1.1" fill="#fff"/>
+    </svg>`;
+  }
+  if (color === 'yellow') {
+    return `<svg class="arch-sprig-svg" viewBox="0 0 64 26" fill="none" aria-hidden="true">
+      <path d="M14 21C22 15 32 13 48 16" stroke="${s}" stroke-width="1.25" stroke-linecap="round"/>
+      <circle cx="24" cy="11" r="2.6" stroke="${s}" stroke-width="1.15" fill="#fff"/>
+      <circle cx="34" cy="9.5" r="2.3" stroke="${s}" stroke-width="1.15" fill="#fff"/>
+      <circle cx="43" cy="11.5" r="2.2" stroke="${s}" stroke-width="1.15" fill="#fff"/>
+      <path d="M29 16L31 21M39 15L41 20" stroke="${s}" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (color === 'sky') {
+    return `<svg class="arch-sprig-svg" viewBox="0 0 64 26" fill="none" aria-hidden="true">
+      <path d="M20 22C26 17 32 12 40 7" stroke="${s}" stroke-width="1.25" stroke-linecap="round"/>
+      <ellipse cx="29" cy="13" rx="3.4" ry="1.8" transform="rotate(-38 29 13)" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.55)"/>
+      <ellipse cx="35" cy="14" rx="3.2" ry="1.7" transform="rotate(24 35 14)" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.55)"/>
+      <circle cx="41.5" cy="6.8" r="2.2" stroke="${s}" stroke-width="1.15" fill="#fff"/>
+      <circle cx="44.8" cy="9.6" r="1.6" stroke="${s}" stroke-width="1.1" fill="#fff"/>
+    </svg>`;
+  }
+  return `<svg class="arch-sprig-svg" viewBox="0 0 64 26" fill="none" aria-hidden="true">
+    <path d="M19 22C26 16 33 11 43 7" stroke="${s}" stroke-width="1.25" stroke-linecap="round"/>
+    <ellipse cx="27" cy="14" rx="4" ry="1.9" transform="rotate(-48 27 14)" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.55)"/>
+    <ellipse cx="34" cy="14.5" rx="3.8" ry="1.9" transform="rotate(18 34 14.5)" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.55)"/>
+    <ellipse cx="36" cy="8.5" rx="3.6" ry="1.7" transform="rotate(-35 36 8.5)" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.55)"/>
+    <ellipse cx="42.5" cy="10.5" rx="3.2" ry="1.6" transform="rotate(20 42.5 10.5)" stroke="${s}" stroke-width="1.15" fill="rgba(255,255,255,0.55)"/>
+  </svg>`;
+}
+
+function getPostageStampSvg(color) {
+  const strokeMap = {
+    mint: '#68856f',
+    peach: '#b17875',
+    yellow: '#a88f53',
+    sky: '#66849c',
+  };
+  const fillMap = {
+    mint: '#eef5ef',
+    peach: '#fbefed',
+    yellow: '#fdf6e4',
+    sky: '#edf4fa',
+  };
+  const s = strokeMap[color] || '#68856f';
+  const f = fillMap[color] || '#eef5ef';
+  return `<svg class="postcard-stamp-svg" viewBox="0 0 64 42" fill="none" aria-hidden="true">
+    <path d="M2 15C7 12 12 18 17 15C22 12 27 18 32 15" stroke="${s}" stroke-opacity="0.42" stroke-width="1.1" stroke-linecap="round"/>
+    <path d="M2 21C7 18 12 24 17 21C22 18 27 24 32 21" stroke="${s}" stroke-opacity="0.42" stroke-width="1.1" stroke-linecap="round"/>
+    <path d="M2 27C7 24 12 30 17 27C22 24 27 30 32 27" stroke="${s}" stroke-opacity="0.42" stroke-width="1.1" stroke-linecap="round"/>
+    <g transform="translate(31 3) rotate(5)">
+      <rect x="0" y="0" width="28" height="34" rx="2.5" fill="#fffdf9" stroke="${s}" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="2.4 1.6"/>
+      <rect x="3.5" y="3.5" width="21" height="27" rx="1.5" fill="${f}" stroke="${s}" stroke-opacity="0.3" stroke-width="0.9"/>
+      <path d="M14 25V15" stroke="${s}" stroke-width="1.1" stroke-linecap="round"/>
+      <circle cx="14" cy="12" r="2.6" stroke="${s}" stroke-width="1.05" fill="#fff"/>
+      <path d="M14 20C11.5 19.5 10.2 18 10 16.5C12 17 13.3 18.2 14 19.5Z" stroke="${s}" stroke-width="0.95" fill="#fff"/>
+      <path d="M14 18.5C16.5 18 17.8 16.5 18 15C16 15.5 14.7 16.7 14 18Z" stroke="${s}" stroke-width="0.95" fill="#fff"/>
+    </g>
+  </svg>`;
+}
 
 function buildTeacherSpecialNoteHtml(teacherNote) {
   if (!teacherNote || !teacherNote.enabled) return '';
@@ -523,9 +603,11 @@ function buildTeacherSpecialNoteHtml(teacherNote) {
   return `
     <div class="teacher-special-note-wrap">
       <article class="teacher-special-note" aria-label="담임선생님의 전체 메시지">
+        <img src="/assets/pressed-daisy.png?v=1" alt="" aria-hidden="true" class="teacher-note-daisy" />
+        <img src="/assets/wax-seal-rose.png?v=1" alt="" aria-hidden="true" class="teacher-note-seal" />
         <div class="teacher-special-note-inner">
           <div class="teacher-special-note-head">
-            <span class="teacher-special-badge">✦ 담임선생님의 한마디</span>
+            <span class="teacher-special-badge">담임선생님의 한마디</span>
             ${title ? `<h2 class="teacher-special-title">${escapeHtml(title)}</h2>` : ''}
           </div>
           ${content ? `<p class="teacher-special-body">${escapeHtml(content)}</p>` : ''}
@@ -547,44 +629,102 @@ function buildStickyNoteHtml(msg, index, options = {}) {
   const jitter = getNoteJitter(msg.id, index);
   const isOwner = Boolean(options.isOwner);
   const isHidden = Boolean(msg.is_hidden_by_recipient);
+  const isFlipped = Boolean(options.isFlipped);
+  const isPrintOnly = Boolean(options.printOnly);
   const slotClass = isOwner && isHidden ? 'sticky-slot note-hidden-slot' : 'sticky-slot';
-  const noteClass = `sticky-note sticky-${topic.color}${isOwner && isHidden ? ' is-hidden-by-owner' : ''}`;
+  const hiddenClass = isOwner && isHidden ? ' is-hidden-by-owner' : '';
+  const crestSvg = getBotanicalCrestSvg(topic.color);
+  const stampSvg = getPostageStampSvg(topic.color);
+
+  if (isPrintOnly) {
+    return `
+      <div class="${slotClass}">
+        <article class="sticky-note sticky-botanical sticky-${topic.color}${hiddenClass}">
+          <div class="sticky-arch-dome">${crestSvg}</div>
+          <div class="sticky-arch-body">
+            ${stampSvg}
+            <div class="sticky-meta-row">
+              <span class="sticky-topic">${escapeHtml(topic.label)}</span>
+            </div>
+            <p class="sticky-content">${escapeHtml(msg.content)}</p>
+            <div class="sticky-footer">
+              <span class="sticky-author">From. ${escapeHtml(msg.author_name)}</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    `;
+  }
 
   return `
     <div class="${slotClass}">
-      <article
-        class="${noteClass}"
-        style="--rot:${jitter.rot}deg; --tx:${jitter.tx}px; --ty:${jitter.ty}px; --tape-rot:${jitter.tapeRot}deg;"
+      <div
+        class="sticky-flip-stage"
+        style="--rot:${jitter.rot}deg; --tx:${jitter.tx}px; --ty:${jitter.ty}px;"
       >
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:11px;">
-          <span class="sticky-topic" style="margin-bottom:0;">${escapeHtml(topic.label)}</span>
-          ${
-            isOwner && isHidden
-              ? '<span class="owner-hidden-badge no-print">친구에게 가려짐</span>'
-              : ''
-          }
+        <div
+          class="sticky-flip-card${isFlipped ? ' is-flipped' : ''}${hiddenClass}"
+          data-msg-id="${msg.id}"
+          role="button"
+          tabindex="0"
+          aria-expanded="${isFlipped ? 'true' : 'false'}"
+          aria-label="From. ${escapeHtml(msg.author_name)} 친구의 칭찬 엽서 ${isFlipped ? '접기' : '펼쳐보기'}"
+        >
+          <!-- 앞면: 처음 들어왔을 때 보이는 엽서 커버 (보낸 사람 이름만 표시) -->
+          <article class="sticky-face sticky-face-front sticky-note sticky-botanical sticky-${topic.color}">
+            <div class="sticky-arch-dome">${crestSvg}</div>
+            <div class="sticky-arch-body sticky-cover-body">
+              ${stampSvg}
+              ${
+                isOwner && isHidden
+                  ? '<span class="owner-hidden-badge cover-hidden-badge no-print">친구에게 가려짐</span>'
+                  : ''
+              }
+              <div class="sticky-cover-center">
+                <span class="sticky-cover-kicker">PRESSED LETTER</span>
+                <div class="sticky-cover-from">From. ${escapeHtml(msg.author_name)}</div>
+                <span class="sticky-cover-hint">눌러서 펼쳐보기 ↻</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 뒷면: 뒤집으면 펼쳐지는 메시지 본문 -->
+          <article class="sticky-face sticky-face-back sticky-note sticky-botanical sticky-${topic.color}">
+            <div class="sticky-arch-dome">${crestSvg}</div>
+            <div class="sticky-arch-body">
+              ${stampSvg}
+              <div class="sticky-meta-row">
+                <span class="sticky-topic">${escapeHtml(topic.label)}</span>
+                ${
+                  isOwner && isHidden
+                    ? '<span class="owner-hidden-badge no-print">친구에게 가려짐</span>'
+                    : ''
+                }
+              </div>
+              <p class="sticky-content">${escapeHtml(msg.content)}</p>
+              <div class="sticky-footer" style="${isOwner ? 'justify-content:space-between;' : ''}">
+                ${
+                  isOwner
+                    ? `<button
+                        type="button"
+                        class="note-hide-btn no-print"
+                        data-msg-id="${msg.id}"
+                        data-hidden="${isHidden ? '1' : '0'}"
+                      >${isHidden ? '다시 보이기' : '친구에게 가리기'}</button>`
+                    : '<span class="sticky-flip-back-hint no-print">다시 누르면 접혀요 ↺</span>'
+                }
+                <span class="sticky-author">From. ${escapeHtml(msg.author_name)}</span>
+              </div>
+            </div>
+          </article>
         </div>
-        <p class="sticky-content">${escapeHtml(msg.content)}</p>
-        <div class="sticky-footer" style="${isOwner ? 'justify-content:space-between;' : ''}">
-          ${
-            isOwner
-              ? `<button
-                  type="button"
-                  class="note-hide-btn no-print"
-                  data-msg-id="${msg.id}"
-                  data-hidden="${isHidden ? '1' : '0'}"
-                >${isHidden ? '다시 보이기' : '친구에게 가리기'}</button>`
-              : ''
-          }
-          <span class="sticky-author">From. ${escapeHtml(msg.author_name)}</span>
-        </div>
-      </article>
+      </div>
     </div>
   `;
 }
 
 // ==========================================================
-// 2. 학생별 페이지 (비정형 포스트잇 보드 + 당사자 공개/가리기 + 인쇄 + 바로 글쓰기)
+// 2. 학생별 페이지 (압화 아틀리에 엽서함 + 3D 뒤집기 + 당사자 공개/가리기 + 인쇄)
 // ==========================================================
 
 function renderStudentView(container) {
@@ -600,6 +740,9 @@ function renderStudentView(container) {
   const isSelf = Boolean(isOwner);
   const hiddenCount = publicMessages.filter((m) => m.is_hidden_by_recipient).length;
   const visibleToFriendsCount = publicMessages.length - hiddenCount;
+  const allFlipped =
+    publicMessages.length > 0 &&
+    publicMessages.every((m) => state.flippedNoteIds.has(m.id));
 
   const writtenTopicSet = new Set(myMessages.map((m) => m.topic));
   const availableTopics = state.topics.filter((t) => !writtenTopicSet.has(t.id));
@@ -637,7 +780,7 @@ function renderStudentView(container) {
                 내 칭찬 보드 공개 설정
               </div>
               <p style="margin:0;font-size:14px;color:var(--ink-secondary);word-break:keep-all;">
-                기본적으로 내 페이지는 나만 볼 수 있어요. 스위치를 켜면 친구들도 볼 수 있으며, 아래 포스트잇에서 가리고 싶은 메시지는 개별적으로 가릴 수 있습니다.
+                기본적으로 내 페이지는 나만 볼 수 있어요. 스위치를 켜면 친구들도 볼 수 있으며, 아래 포스트잇을 눌러 펼친 뒤 가리고 싶은 메시지는 개별적으로 가릴 수 있습니다.
                 ${
                   hiddenCount > 0
                     ? `<br /><strong style="color:var(--warm);">현재 ${hiddenCount}개의 메시지를 친구들에게 가려 두었습니다. (친구 공개 시 ${visibleToFriendsCount}개 표시)</strong>`
@@ -658,18 +801,27 @@ function renderStudentView(container) {
         : ''
     }
 
-    <!-- 포스트잇 보드 영역 (인쇄 대상) -->
+    <!-- 압화 엽서 보드 영역 (인쇄 대상) -->
     <section class="board-paper" id="studentBoardPaper">
       <div class="board-paper-header">
         <div>
           <div class="board-class-kicker">${escapeHtml(state.settings.className)}</div>
           <h1 class="board-student-heading">${student.student_number}번 ${escapeHtml(student.name)}의 칭찬 보드</h1>
         </div>
-        <div class="board-meta-info">
+        <div class="board-meta-actions">
+          <div class="board-meta-info">
+            ${
+              canViewBoard
+                ? `친구들이 남긴 따뜻한 엽서 ${isSelf ? publicMessages.length : visibleToFriendsCount}장`
+                : '당사자 비공개 상태'
+            }
+          </div>
           ${
-            canViewBoard
-              ? `친구들이 남긴 따뜻한 메시지 ${isSelf ? publicMessages.length : visibleToFriendsCount}개`
-              : '당사자 비공개 상태'
+            canViewBoard && publicMessages.length > 0
+              ? `<button id="toggleAllNotesBtn" class="btn btn-secondary btn-sm no-print" type="button">
+                  ${allFlipped ? '모든 엽서 접기' : '모든 엽서 펼치기'}
+                </button>`
+              : ''
           }
         </div>
       </div>
@@ -679,12 +831,20 @@ function renderStudentView(container) {
       ${
         canViewBoard
           ? publicMessages.length > 0
-            ? `<div class="sticky-board">
-                ${publicMessages.map((m, idx) => buildStickyNoteHtml(m, idx, { isOwner: isSelf })).join('')}
+            ? `<p class="board-flip-guide no-print">✦ 각 포스트잇을 누르면 종이가 뒤집히며 친구의 메시지가 펼쳐지고, 다시 누르면 조용히 접혀요.</p>
+               <div class="sticky-board">
+                ${publicMessages
+                  .map((m, idx) =>
+                    buildStickyNoteHtml(m, idx, {
+                      isOwner: isSelf,
+                      isFlipped: state.flippedNoteIds.has(m.id),
+                    })
+                  )
+                  .join('')}
               </div>`
             : `<div class="private-notice">
-                <h3>아직 도착한 포스트잇이 없어요</h3>
-                <p>친구들이 메시지를 남기고 선생님이 검수(ON)하면 이곳에 포스트잇이 붙습니다.</p>
+                <h3>아직 도착한 엽서가 없어요</h3>
+                <p>친구들이 메시지를 남기고 선생님이 검수(ON)하면 이곳에 포스트잇 엽서가 붙습니다.</p>
               </div>`
           : `<div class="private-notice">
               <h3>${escapeHtml(student.name)} 친구의 칭찬 보드는 현재 비공개예요</h3>
@@ -794,6 +954,52 @@ function renderStudentView(container) {
     window.print();
   });
 
+  // 포스트잇 엽서 3D 뒤집기 (누르면 내용 펼치기 / 다시 누르면 가리기)
+  const toggleAllBtn = document.getElementById('toggleAllNotesBtn');
+  const flipCards = container.querySelectorAll('.sticky-flip-card');
+
+  function syncToggleAllLabel() {
+    if (!toggleAllBtn || publicMessages.length === 0) return;
+    const isAllOpen = publicMessages.every((m) => state.flippedNoteIds.has(m.id));
+    toggleAllBtn.textContent = isAllOpen ? '모든 엽서 접기' : '모든 엽서 펼치기';
+  }
+
+  function toggleCardFlip(card) {
+    const msgId = Number(card.dataset.msgId);
+    const nextFlipped = !card.classList.contains('is-flipped');
+    card.classList.toggle('is-flipped', nextFlipped);
+    card.setAttribute('aria-expanded', nextFlipped ? 'true' : 'false');
+    if (nextFlipped) state.flippedNoteIds.add(msgId);
+    else state.flippedNoteIds.delete(msgId);
+    syncToggleAllLabel();
+  }
+
+  flipCards.forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.note-hide-btn')) return;
+      toggleCardFlip(card);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target.closest('.note-hide-btn')) return;
+        e.preventDefault();
+        toggleCardFlip(card);
+      }
+    });
+  });
+
+  toggleAllBtn?.addEventListener('click', () => {
+    const shouldOpen = !publicMessages.every((m) => state.flippedNoteIds.has(m.id));
+    flipCards.forEach((card) => {
+      const msgId = Number(card.dataset.msgId);
+      card.classList.toggle('is-flipped', shouldOpen);
+      card.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+      if (shouldOpen) state.flippedNoteIds.add(msgId);
+      else state.flippedNoteIds.delete(msgId);
+    });
+    syncToggleAllLabel();
+  });
+
   // 당사자: 내 보드 친구 공개 ON/OFF
   document.getElementById('toggleMyBoardPublic')?.addEventListener('change', async (e) => {
     const nextPublic = e.target.checked;
@@ -808,7 +1014,7 @@ function renderStudentView(container) {
           : '내 칭찬 보드를 비공개(나만 보기)로 변경했어요.',
         'success'
       );
-      await navigate('student', { studentId: student.id, skipGuide: true });
+      await navigate('student', { studentId: student.id, skipGuide: true, preserveFlipped: true });
     } catch (err) {
       showToast(err.message, 'error');
       e.target.checked = !nextPublic;
@@ -817,7 +1023,8 @@ function renderStudentView(container) {
 
   // 당사자: 개별 포스트잇 가리기 / 다시 보이기
   container.querySelectorAll('.note-hide-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       const msgId = Number(btn.dataset.msgId);
       const currentlyHidden = btn.dataset.hidden === '1';
       try {
@@ -831,7 +1038,7 @@ function renderStudentView(container) {
             : '이 메시지를 다시 친구들에게 보이도록 설정했습니다.',
           'success'
         );
-        await navigate('student', { studentId: student.id, skipGuide: true });
+        await navigate('student', { studentId: student.id, skipGuide: true, preserveFlipped: true });
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -2799,7 +3006,7 @@ async function handleBulkPrint() {
             ${
               b.messages.length > 0
                 ? `<div class="sticky-board">
-                    ${b.messages.map((m, idx) => buildStickyNoteHtml(m, idx)).join('')}
+                    ${b.messages.map((m, idx) => buildStickyNoteHtml(m, idx, { printOnly: true })).join('')}
                   </div>`
                 : `<div class="private-notice"><p>포함된 메시지가 없습니다.</p></div>`
             }
