@@ -971,6 +971,7 @@ function renderStudentView(container) {
     card.setAttribute('aria-expanded', nextFlipped ? 'true' : 'false');
     if (nextFlipped) state.flippedNoteIds.add(msgId);
     else state.flippedNoteIds.delete(msgId);
+    playPaperFlipSound(nextFlipped ? 'open' : 'close');
     syncToggleAllLabel();
   }
 
@@ -997,6 +998,7 @@ function renderStudentView(container) {
       if (shouldOpen) state.flippedNoteIds.add(msgId);
       else state.flippedNoteIds.delete(msgId);
     });
+    playPaperFlipSound(shouldOpen ? 'openAll' : 'closeAll');
     syncToggleAllLabel();
   });
 
@@ -3996,8 +3998,212 @@ function initAmbientSnowHearts() {
   applyState();
 }
 
+// ==========================================================
+// 포스트잇 접기·펼치기 종이 효과음 (Web Audio API 합성)
+// ==========================================================
+
+const paperSoundState = {
+  enabled: true,
+  ctx: null,
+  noiseBuffer: null,
+};
+
+function getPaperAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!paperSoundState.ctx) {
+    paperSoundState.ctx = new AudioCtx();
+  }
+  if (paperSoundState.ctx.state === 'suspended') {
+    paperSoundState.ctx.resume().catch(() => {});
+  }
+  if (!paperSoundState.noiseBuffer) {
+    const sampleRate = paperSoundState.ctx.sampleRate;
+    const length = Math.floor(sampleRate * 0.35);
+    const buffer = paperSoundState.ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    // 종이 결 느낌의 부드러운 필터링 화이트 노이즈
+    let prev = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      prev = prev * 0.42 + white * 0.58;
+      data[i] = prev;
+    }
+    paperSoundState.noiseBuffer = buffer;
+  }
+  return paperSoundState.ctx;
+}
+
+function triggerPaperRustle(ctx, startTime, { freqStart, freqEnd, duration, peakGain, q = 1.6 }) {
+  const src = ctx.createBufferSource();
+  src.buffer = paperSoundState.noiseBuffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.setValueAtTime(q, startTime);
+  filter.frequency.setValueAtTime(freqStart, startTime);
+  filter.frequency.exponentialRampToValueAtTime(freqEnd, startTime + duration);
+
+  const highpass = ctx.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.setValueAtTime(420, startTime);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.018, duration * 0.25));
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  src.connect(filter);
+  filter.connect(highpass);
+  highpass.connect(gain);
+  gain.connect(ctx.destination);
+
+  src.start(startTime);
+  src.stop(startTime + duration + 0.02);
+}
+
+function triggerSoftTone(ctx, startTime, { freqStart, freqEnd, duration, peakGain, type = 'sine' }) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, startTime);
+  if (freqEnd && freqEnd !== freqStart) {
+    osc.frequency.exponentialRampToValueAtTime(freqEnd, startTime + duration);
+  }
+
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.02);
+}
+
+function playPaperFlipSound(kind = 'open') {
+  if (!paperSoundState.enabled) return;
+  try {
+    const ctx = getPaperAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    if (kind === 'open') {
+      // 종이 펼쳐지는 산뜻한 사각임 + 은은한 두 음 오르골 반짝임
+      triggerPaperRustle(ctx, now, {
+        freqStart: 1050,
+        freqEnd: 2850,
+        duration: 0.145,
+        peakGain: 0.14,
+        q: 1.45,
+      });
+      triggerSoftTone(ctx, now + 0.028, {
+        freqStart: 659.25, // E5
+        duration: 0.2,
+        peakGain: 0.036,
+        type: 'sine',
+      });
+      triggerSoftTone(ctx, now + 0.082, {
+        freqStart: 987.77, // B5
+        duration: 0.24,
+        peakGain: 0.03,
+        type: 'sine',
+      });
+    } else if (kind === 'close') {
+      // 종이 포근하게 접혀 덮이는 사각임 + 부드러운 톡 소리
+      triggerPaperRustle(ctx, now, {
+        freqStart: 2150,
+        freqEnd: 740,
+        duration: 0.115,
+        peakGain: 0.12,
+        q: 1.7,
+      });
+      triggerSoftTone(ctx, now + 0.015, {
+        freqStart: 300,
+        freqEnd: 165,
+        duration: 0.065,
+        peakGain: 0.032,
+        type: 'triangle',
+      });
+    } else if (kind === 'openAll') {
+      // 여러 장의 엽서가 차례로 펼쳐지는 팔랑임
+      [0, 0.055, 0.11].forEach((offset, idx) => {
+        triggerPaperRustle(ctx, now + offset, {
+          freqStart: 980 + idx * 180,
+          freqEnd: 2500 + idx * 240,
+          duration: 0.12,
+          peakGain: 0.1,
+          q: 1.5,
+        });
+      });
+      triggerSoftTone(ctx, now + 0.06, { freqStart: 587.33, duration: 0.2, peakGain: 0.03 });
+      triggerSoftTone(ctx, now + 0.115, { freqStart: 783.99, duration: 0.22, peakGain: 0.03 });
+      triggerSoftTone(ctx, now + 0.17, { freqStart: 1174.66, duration: 0.26, peakGain: 0.026 });
+    } else if (kind === 'closeAll') {
+      // 엽서 묶음을 가지런히 접어 모으는 사각임
+      [0, 0.05, 0.1].forEach((offset, idx) => {
+        triggerPaperRustle(ctx, now + offset, {
+          freqStart: 2100 - idx * 180,
+          freqEnd: 720,
+          duration: 0.105,
+          peakGain: 0.095,
+          q: 1.7,
+        });
+      });
+      triggerSoftTone(ctx, now + 0.11, {
+        freqStart: 280,
+        freqEnd: 155,
+        duration: 0.075,
+        peakGain: 0.03,
+        type: 'triangle',
+      });
+    }
+  } catch {
+    // 오디오 재생 불가 환경에서는 조용히 무시
+  }
+}
+
+function initPaperSoundFx() {
+  const toggleBtn = document.getElementById('soundFxToggle');
+  const STORAGE_KEY = 'class_praise_sound_fx';
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'off') paperSoundState.enabled = false;
+    else if (saved === 'on') paperSoundState.enabled = true;
+  } catch {
+    // 무시
+  }
+
+  function updateUI() {
+    if (!toggleBtn) return;
+    toggleBtn.textContent = paperSoundState.enabled ? '🔊 효과음 켜짐' : '🔇 효과음 꺼짐';
+    toggleBtn.setAttribute('aria-pressed', paperSoundState.enabled ? 'true' : 'false');
+    toggleBtn.classList.toggle('is-off', !paperSoundState.enabled);
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      paperSoundState.enabled = !paperSoundState.enabled;
+      try {
+        localStorage.setItem(STORAGE_KEY, paperSoundState.enabled ? 'on' : 'off');
+      } catch {
+        // 무시
+      }
+      updateUI();
+      if (paperSoundState.enabled) {
+        playPaperFlipSound('open');
+      }
+    });
+  }
+
+  updateUI();
+}
+
 (async function init() {
   bindGlobalEvents();
   initAmbientSnowHearts();
+  initPaperSoundFx();
   await navigate('home');
 })();

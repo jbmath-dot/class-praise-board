@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=17" />
+  <link rel="stylesheet" href="/styles.css?v=18" />
 </head>
 <body class="theme-botanical">
   <!-- 압화 아틀리에 모서리 수채화 장식 (클릭 방해 없음, 인쇄 제외) -->
@@ -104,11 +104,14 @@
 
   <!-- 눈·하트·꽃잎·네잎클로버·폭죽 효과 오버레이 (클릭 방해 없음, 인쇄 시 자동 숨김) -->
   <canvas id="ambientFxCanvas" class="ambient-fx-canvas no-print" aria-hidden="true"></canvas>
-  <button id="ambientFxToggle" class="ambient-fx-toggle no-print" type="button" aria-pressed="true" title="눈·하트·꽃잎·네잎클로버·폭죽 효과 켜기/끄기">❄♡🌸🍀✨ 효과 켜짐</button>
+  <div class="ambient-fx-dock no-print">
+    <button id="ambientFxToggle" class="ambient-fx-toggle" type="button" aria-pressed="true" title="눈·하트·꽃잎·네잎클로버·폭죽 효과 켜기/끄기">❄♡🌸🍀✨ 효과 켜짐</button>
+    <button id="soundFxToggle" class="ambient-fx-toggle" type="button" aria-pressed="true" title="포스트잇 접기/펼치기 효과음 켜기/끄기">🔊 효과음 켜짐</button>
+  </div>
 
   <!-- 토스트 알림 -->
   <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
 
-  <script src="/app.js?v=17"></script>
+  <script src="/app.js?v=18"></script>
 </body>
 </html>
