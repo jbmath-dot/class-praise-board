@@ -1033,6 +1033,9 @@ button {
   transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
   outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .sticky-flip-card:focus-visible .sticky-arch-body {
@@ -1041,6 +1044,40 @@ button {
 
 .sticky-flip-card.is-flipped {
   transform: rotateY(180deg);
+}
+
+.sticky-flip-card.is-holding .sticky-arch-body {
+  box-shadow: 0 0 0 3px rgba(196, 132, 136, 0.42), var(--shadow-note);
+  transform: scale(0.985);
+}
+
+.sticky-arch-body::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 3.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rose), var(--accent));
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sticky-flip-card.is-holding .sticky-arch-body::after {
+  opacity: 0.9;
+  animation: cardHoldProgress 650ms linear forwards;
+}
+
+@keyframes cardHoldProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
 .sticky-flip-card.is-hidden-by-owner {

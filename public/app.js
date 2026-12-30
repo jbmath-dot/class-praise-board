@@ -181,19 +181,6 @@ async function navigate(view, params = {}) {
     }
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    if (
-      view === 'student' &&
-      !params.skipGuide &&
-      state.session &&
-      state.session.role === 'student' &&
-      state.studentBoard &&
-      state.studentBoard.isOwner
-    ) {
-      openBoardGuideModal();
-    } else if (view !== 'student') {
-      closeBoardGuideModal();
-    }
   } catch (err) {
     showToast(err.message, 'error');
     if (view === 'student') {
@@ -665,10 +652,11 @@ function buildStickyNoteHtml(msg, index, options = {}) {
         <div
           class="sticky-flip-card${isFlipped ? ' is-flipped' : ''}${hiddenClass}"
           data-msg-id="${msg.id}"
+          data-hidden="${isHidden ? '1' : '0'}"
           role="button"
           tabindex="0"
           aria-expanded="${isFlipped ? 'true' : 'false'}"
-          aria-label="From. ${escapeHtml(msg.author_name)} 친구의 칭찬 엽서 ${isFlipped ? '접기' : '펼쳐보기'}"
+          aria-label="From. ${escapeHtml(msg.author_name)} 친구의 칭찬 엽서 ${isFlipped ? '접기' : '펼쳐보기'}${isOwner ? (isHidden ? ' (길게 눌러 숨김 취소)' : ' (길게 눌러 친구에게 숨기기)') : ''}"
         >
           <!-- 앞면: 처음 들어왔을 때 보이는 엽서 커버 (보낸 사람 이름만 표시) -->
           <article class="sticky-face sticky-face-front sticky-note sticky-botanical sticky-${topic.color}">
@@ -677,7 +665,7 @@ function buildStickyNoteHtml(msg, index, options = {}) {
               ${stampSvg}
               ${
                 isOwner && isHidden
-                  ? '<span class="owner-hidden-badge cover-hidden-badge no-print">친구에게 가려짐</span>'
+                  ? '<span class="owner-hidden-badge cover-hidden-badge no-print">친구에게 숨겨짐</span>'
                   : ''
               }
               <div class="sticky-cover-center">
@@ -697,22 +685,21 @@ function buildStickyNoteHtml(msg, index, options = {}) {
                 <span class="sticky-topic">${escapeHtml(topic.label)}</span>
                 ${
                   isOwner && isHidden
-                    ? '<span class="owner-hidden-badge no-print">친구에게 가려짐</span>'
+                    ? '<span class="owner-hidden-badge no-print">친구에게 숨겨짐</span>'
                     : ''
                 }
               </div>
               <p class="sticky-content">${escapeHtml(msg.content)}</p>
-              <div class="sticky-footer" style="${isOwner ? 'justify-content:space-between;' : ''}">
-                ${
-                  isOwner
-                    ? `<button
-                        type="button"
-                        class="note-hide-btn no-print"
-                        data-msg-id="${msg.id}"
-                        data-hidden="${isHidden ? '1' : '0'}"
-                      >${isHidden ? '다시 보이기' : '친구에게 가리기'}</button>`
-                    : '<span class="sticky-flip-back-hint no-print">다시 누르면 접혀요 ↺</span>'
-                }
+              <div class="sticky-footer">
+                <span class="sticky-flip-back-hint no-print">
+                  ${
+                    isOwner
+                      ? isHidden
+                        ? '길게 눌러 숨김 취소'
+                        : '길게 눌러 친구에게 숨기기'
+                      : '다시 누르면 접혀요 ↺'
+                  }
+                </span>
                 <span class="sticky-author">From. ${escapeHtml(msg.author_name)}</span>
               </div>
             </div>
@@ -724,7 +711,7 @@ function buildStickyNoteHtml(msg, index, options = {}) {
 }
 
 // ==========================================================
-// 2. 학생별 페이지 (압화 아틀리에 엽서함 + 3D 뒤집기 + 당사자 공개/가리기 + 인쇄)
+// 2. 학생별 페이지 (압화 아틀리에 엽서함 + 3D 뒤집기 + 길게 눌러 숨기기 + 인쇄)
 // ==========================================================
 
 function renderStudentView(container) {
@@ -758,11 +745,6 @@ function renderStudentView(container) {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         ${
-          isSelf
-            ? `<button id="openBoardGuideBtn" class="btn btn-secondary btn-sm" type="button">? 이용 가이드</button>`
-            : ''
-        }
-        ${
           canViewBoard
             ? `<button id="printBoardBtn" class="btn btn-primary btn-sm" type="button">이 페이지 인쇄하기</button>`
             : ''
@@ -780,10 +762,10 @@ function renderStudentView(container) {
                 내 칭찬 보드 공개 설정
               </div>
               <p style="margin:0;font-size:14px;color:var(--ink-secondary);word-break:keep-all;">
-                기본적으로 내 페이지는 나만 볼 수 있어요. 스위치를 켜면 친구들도 볼 수 있으며, 아래 포스트잇을 눌러 펼친 뒤 가리고 싶은 메시지는 개별적으로 가릴 수 있습니다.
+                기본적으로 내 페이지는 나만 볼 수 있어요. 스위치를 켜면 친구들도 볼 수 있으며, 가리고 싶은 엽서는 <strong>길게 눌러(약 0.7초)</strong> 친구에게 숨기거나 숨김을 취소할 수 있습니다.
                 ${
                   hiddenCount > 0
-                    ? `<br /><strong style="color:var(--warm);">현재 ${hiddenCount}개의 메시지를 친구들에게 가려 두었습니다. (친구 공개 시 ${visibleToFriendsCount}개 표시)</strong>`
+                    ? `<br /><strong style="color:var(--warm);">현재 ${hiddenCount}개의 엽서를 친구들에게 숨겨 두었습니다. (친구 공개 시 ${visibleToFriendsCount}장 표시)</strong>`
                     : ''
                 }
               </p>
@@ -831,7 +813,13 @@ function renderStudentView(container) {
       ${
         canViewBoard
           ? publicMessages.length > 0
-            ? `<p class="board-flip-guide no-print">✦ 각 포스트잇을 누르면 종이가 뒤집히며 친구의 메시지가 펼쳐지고, 다시 누르면 조용히 접혀요.</p>
+            ? `<p class="board-flip-guide no-print">
+                ${
+                  isSelf
+                    ? '✦ 짧게 누르면 엽서가 뒤집히며 내용이 펼쳐지고, <strong>길게 누르면 친구에게 숨기기 · 숨김 취소</strong>가 돼요.'
+                    : '✦ 각 포스트잇을 누르면 종이가 뒤집히며 친구의 메시지가 펼쳐지고, 다시 누르면 조용히 접혀요.'
+                }
+               </p>
                <div class="sticky-board">
                 ${publicMessages
                   .map((m, idx) =>
@@ -948,15 +936,15 @@ function renderStudentView(container) {
 
   document.getElementById('backHomeBtn')?.addEventListener('click', () => navigate('home'));
   document.getElementById('backAdminBtn')?.addEventListener('click', () => navigate('admin'));
-  document.getElementById('openBoardGuideBtn')?.addEventListener('click', () => openBoardGuideModal());
   document.getElementById('printBoardBtn')?.addEventListener('click', () => {
     document.body.classList.remove('printing-bulk');
     window.print();
   });
 
-  // 포스트잇 엽서 3D 뒤집기 (누르면 내용 펼치기 / 다시 누르면 가리기)
+  // 포스트잇 엽서 3D 뒤집기 (짧게 누르기) + 당사자 길게 눌러 친구에게 숨기기/숨김 취소
   const toggleAllBtn = document.getElementById('toggleAllNotesBtn');
   const flipCards = container.querySelectorAll('.sticky-flip-card');
+  const LONG_PRESS_MS = 650;
 
   function syncToggleAllLabel() {
     if (!toggleAllBtn || publicMessages.length === 0) return;
@@ -975,16 +963,91 @@ function renderStudentView(container) {
     syncToggleAllLabel();
   }
 
+  async function toggleOwnerHide(card) {
+    const msgId = Number(card.dataset.msgId);
+    const currentlyHidden = card.dataset.hidden === '1';
+    try {
+      await api(`/api/my-board/messages/${msgId}/visibility`, {
+        method: 'PATCH',
+        body: { isHiddenByRecipient: !currentlyHidden },
+      });
+      playPaperFlipSound(!currentlyHidden ? 'close' : 'open');
+      showToast(
+        !currentlyHidden
+          ? '이 엽서를 친구들에게 숨겼어요. (다시 길게 누르면 숨김 취소)'
+          : '숨김을 취소해 친구들에게도 보이도록 바꿨어요.',
+        'success'
+      );
+      await navigate('student', { studentId: student.id, preserveFlipped: true });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   flipCards.forEach((card) => {
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.note-hide-btn')) return;
+    let holdTimer = null;
+    let startX = 0;
+    let startY = 0;
+
+    function cancelHold() {
+      if (holdTimer !== null) {
+        window.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      card.classList.remove('is-holding');
+    }
+
+    if (isSelf) {
+      card.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        card._suppressClick = false;
+        cancelHold();
+        card.classList.add('is-holding');
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null;
+          card.classList.remove('is-holding');
+          card._suppressClick = true;
+          window.setTimeout(() => {
+            card._suppressClick = false;
+          }, 450);
+          toggleOwnerHide(card);
+        }, LONG_PRESS_MS);
+      });
+
+      card.addEventListener('pointermove', (e) => {
+        if (holdTimer === null) return;
+        const dx = Math.abs(e.clientX - startX);
+        const dy = Math.abs(e.clientY - startY);
+        if (dx > 10 || dy > 10) {
+          cancelHold();
+        }
+      });
+
+      card.addEventListener('pointerup', cancelHold);
+      card.addEventListener('pointercancel', cancelHold);
+      card.addEventListener('pointerleave', cancelHold);
+      card.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+    }
+
+    card.addEventListener('click', () => {
+      if (card._suppressClick) {
+        card._suppressClick = false;
+        return;
+      }
       toggleCardFlip(card);
     });
+
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
-        if (e.target.closest('.note-hide-btn')) return;
         e.preventDefault();
         toggleCardFlip(card);
+      } else if (isSelf && (e.key === 'h' || e.key === 'H')) {
+        e.preventDefault();
+        toggleOwnerHide(card);
       }
     });
   });
@@ -1012,39 +1075,15 @@ function renderStudentView(container) {
       });
       showToast(
         nextPublic
-          ? '내 칭찬 보드를 친구들에게 공개했어요! (가린 메시지는 표시되지 않아요)'
+          ? '내 칭찬 보드를 친구들에게 공개했어요! (숨긴 엽서는 표시되지 않아요)'
           : '내 칭찬 보드를 비공개(나만 보기)로 변경했어요.',
         'success'
       );
-      await navigate('student', { studentId: student.id, skipGuide: true, preserveFlipped: true });
+      await navigate('student', { studentId: student.id, preserveFlipped: true });
     } catch (err) {
       showToast(err.message, 'error');
       e.target.checked = !nextPublic;
     }
-  });
-
-  // 당사자: 개별 포스트잇 가리기 / 다시 보이기
-  container.querySelectorAll('.note-hide-btn').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const msgId = Number(btn.dataset.msgId);
-      const currentlyHidden = btn.dataset.hidden === '1';
-      try {
-        await api(`/api/my-board/messages/${msgId}/visibility`, {
-          method: 'PATCH',
-          body: { isHiddenByRecipient: !currentlyHidden },
-        });
-        showToast(
-          !currentlyHidden
-            ? '이 메시지를 친구들에게 가렸습니다. (나에게는 계속 보여요)'
-            : '이 메시지를 다시 친구들에게 보이도록 설정했습니다.',
-          'success'
-        );
-        await navigate('student', { studentId: student.id, skipGuide: true, preserveFlipped: true });
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    });
   });
 
   const topicBtns = container.querySelectorAll('#studentPageTopicBtns .topic-btn:not(:disabled)');
@@ -3196,24 +3235,6 @@ function renderAuthFormInto(body, tab, isModal) {
 }
 
 // ==========================================================
-// 내 칭찬 보드 다루기 가이드 팝업 제어
-// ==========================================================
-
-function openBoardGuideModal() {
-  const modal = document.getElementById('boardGuideModal');
-  const body = document.getElementById('boardGuideModalBody');
-  if (!modal) return;
-  modal.classList.remove('hidden');
-  if (body) body.scrollTop = 0;
-}
-
-function closeBoardGuideModal() {
-  const modal = document.getElementById('boardGuideModal');
-  if (!modal) return;
-  modal.classList.add('hidden');
-}
-
-// ==========================================================
 // 초기화
 // ==========================================================
 
@@ -3239,17 +3260,6 @@ function bindGlobalEvents() {
   document.getElementById('tabTeacherLogin').addEventListener('click', () => {
     state.authModalTab = 'teacher';
     renderAuthModalBody();
-  });
-
-  document.getElementById('closeBoardGuideModal')?.addEventListener('click', closeBoardGuideModal);
-  document.getElementById('confirmBoardGuideBtn')?.addEventListener('click', closeBoardGuideModal);
-  document.getElementById('boardGuideModal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'boardGuideModal') closeBoardGuideModal();
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeBoardGuideModal();
-    }
   });
 
   window.addEventListener('afterprint', () => {

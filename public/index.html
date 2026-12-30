@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=19" />
+  <link rel="stylesheet" href="/styles.css?v=20" />
 </head>
 <body class="theme-botanical">
   <!-- 압화 아틀리에 모서리 수채화 장식 (클릭 방해 없음, 인쇄 제외) -->
@@ -80,28 +80,6 @@
     </div>
   </div>
 
-  <!-- 내 칭찬 보드 다루기 가이드 팝업 -->
-  <div id="boardGuideModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="boardGuideModalTitle">
-    <div class="modal-card guide-modal-card">
-      <div class="modal-header">
-        <h2 id="boardGuideModalTitle">내 칭찬 보드 다루기 가이드</h2>
-        <button id="closeBoardGuideModal" class="icon-btn" type="button" aria-label="닫기">✕</button>
-      </div>
-      <div id="boardGuideModalBody" class="guide-modal-body">
-        <p class="guide-modal-tip">아래로 스크롤하면 <strong>공개/비공개 설정 · 개별 포스트잇 가리기 · A4 인쇄</strong> 방법을 한눈에 볼 수 있어요.</p>
-        <img
-          src="/assets/student-board-guide.webp?v=1"
-          alt="내 칭찬 보드 다루기 가이드 이미지"
-          class="guide-modal-img"
-        />
-      </div>
-      <div class="guide-modal-footer">
-        <span class="guide-modal-hint">내 보드 상단의 <strong>이용 가이드</strong> 버튼으로 언제든 다시 볼 수 있어요.</span>
-        <button id="confirmBoardGuideBtn" class="btn btn-primary btn-sm" type="button">확인했어요 · 내 보드 보기</button>
-      </div>
-    </div>
-  </div>
-
   <!-- 배경음악 미니 유튜브 플레이어 (인쇄 시 자동 숨김) -->
   <aside id="bgmMiniPanel" class="bgm-mini-panel is-collapsed no-print" aria-label="배경음악 플레이어">
     <div class="bgm-mini-header">
@@ -128,6 +106,6 @@
   <!-- 토스트 알림 -->
   <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
 
-  <script src="/app.js?v=19"></script>
+  <script src="/app.js?v=20"></script>
 </body>
 </html>
