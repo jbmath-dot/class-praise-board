@@ -1987,31 +1987,45 @@ function renderAdminModerationTab(panel, data) {
     });
   });
 
-  document.getElementById('bulkOnBtn')?.addEventListener('click', async () => {
+  document.getElementById('bulkOnBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const targetIds = filtered.map((m) => m.id);
+    if (targetIds.length === 0) return;
+    btn.disabled = true;
+    btn.textContent = '처리 중...';
     try {
       await api('/api/admin/messages/bulk-visibility', {
         method: 'PATCH',
-        body: { ids: filtered.map((m) => m.id), isVisible: true },
+        body: { ids: targetIds, isVisible: true },
       });
-      showToast(`${filtered.length}개 메시지를 모두 ON 처리했습니다.`, 'success');
+      showToast(`${targetIds.length}개 메시지를 모두 ON 처리했습니다.`, 'success');
       await loadAdminOverview();
       renderAdminView(document.getElementById('mainContent'));
     } catch (err) {
       showToast(err.message, 'error');
+      btn.disabled = false;
+      btn.textContent = '현재 목록 모두 ON';
     }
   });
 
-  document.getElementById('bulkOffBtn')?.addEventListener('click', async () => {
+  document.getElementById('bulkOffBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const targetIds = filtered.map((m) => m.id);
+    if (targetIds.length === 0) return;
+    btn.disabled = true;
+    btn.textContent = '처리 중...';
     try {
       await api('/api/admin/messages/bulk-visibility', {
         method: 'PATCH',
-        body: { ids: filtered.map((m) => m.id), isVisible: false },
+        body: { ids: targetIds, isVisible: false },
       });
-      showToast(`${filtered.length}개 메시지를 모두 OFF 처리했습니다.`);
+      showToast(`${targetIds.length}개 메시지를 모두 OFF 처리했습니다.`);
       await loadAdminOverview();
       renderAdminView(document.getElementById('mainContent'));
     } catch (err) {
       showToast(err.message, 'error');
+      btn.disabled = false;
+      btn.textContent = '현재 목록 모두 OFF';
     }
   });
 

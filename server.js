@@ -630,13 +630,28 @@ app.patch('/api/admin/messages/bulk-visibility', requireTeacher, async (req, res
   if (!Array.isArray(ids) || ids.length === 0) {
     return res.status(400).json({ error: '대상 메시지가 없습니다.' });
   }
+  const cleanIds = ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0);
+  if (cleanIds.length === 0) {
+    return res.status(400).json({ error: '유효한 대상 메시지가 없습니다.' });
+  }
+
   const val = isVisible ? 1 : 0;
+  const CHUNK_SIZE = 200;
+  let updated = 0;
+
   await runTransaction(async (tx) => {
-    for (const id of ids) {
-      await tx.execute('UPDATE messages SET is_visible = ? WHERE id = ?', [val, Number(id)]);
+    for (let i = 0; i < cleanIds.length; i += CHUNK_SIZE) {
+      const chunk = cleanIds.slice(i, i + CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const info = await tx.execute(
+        `UPDATE messages SET is_visible = ? WHERE id IN (${placeholders})`,
+        [val, ...chunk]
+      );
+      updated += info.changes || 0;
     }
   });
-  res.json({ ok: true, updated: ids.length, isVisible: Boolean(val) });
+
+  res.json({ ok: true, updated, isVisible: Boolean(val) });
 });
 
 app.delete('/api/admin/messages/:id', requireTeacher, async (req, res) => {
