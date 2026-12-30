@@ -2830,7 +2830,7 @@ function bindGlobalEvents() {
 }
 
 // ==========================================================
-// 눈 & 작은 하트 배경 효과
+// 눈·하트·꽃잎·네잎클로버 배경 효과
 // ==========================================================
 
 function initAmbientSnowHearts() {
@@ -2862,46 +2862,94 @@ function initAmbientSnowHearts() {
 
   const SNOW_CRYSTAL_COLORS = ['#9cc3e4', '#8eb9df', '#adcfe9'];
   const HEART_COLORS = ['#f08ca0', '#f4a3b5', '#f3a48d', '#e88298'];
+  const PETAL_PALETTES = [
+    ['#f7b2c4', '#fde4ec'],
+    ['#f4a2b8', '#fce0e8'],
+    ['#f7b9aa', '#fdeae4'],
+    ['#f5aec4', '#fdf0f4'],
+  ];
+  const CLOVER_COLORS = ['#74b887', '#63aa78', '#85c396', '#5c9f70'];
 
   function rand(min, max) {
     return min + Math.random() * (max - min);
   }
 
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
   function createParticle(randomY) {
     const roll = Math.random();
     let kind = 'snow-dot';
-    if (roll < 0.35) kind = 'heart';
-    else if (roll < 0.68) kind = 'snow-crystal';
+    if (roll < 0.24) kind = 'petal';
+    else if (roll < 0.46) kind = 'clover';
+    else if (roll < 0.68) kind = 'heart';
+    else if (roll < 0.86) kind = 'snow-crystal';
 
-    const size =
-      kind === 'heart'
-        ? rand(4.8, 8.2)
-        : kind === 'snow-crystal'
-          ? rand(4.8, 8.4)
-          : rand(2.4, 4.5);
+    let size;
+    if (kind === 'petal') size = rand(5.8, 9.0);
+    else if (kind === 'clover') size = rand(6.8, 10.0);
+    else if (kind === 'heart') size = rand(4.5, 7.6);
+    else if (kind === 'snow-crystal') size = rand(4.8, 8.2);
+    else size = rand(2.4, 4.4);
+
+    let color;
+    let colorTip = null;
+    if (kind === 'petal') {
+      const pair = pick(PETAL_PALETTES);
+      color = pair[0];
+      colorTip = pair[1];
+    } else if (kind === 'clover') {
+      color = pick(CLOVER_COLORS);
+    } else if (kind === 'heart') {
+      color = pick(HEART_COLORS);
+    } else {
+      color = pick(SNOW_CRYSTAL_COLORS);
+    }
 
     return {
       kind,
       x: rand(0, width),
-      y: randomY ? rand(-20, height) : rand(-height * 0.12, -16),
+      y: randomY ? rand(-20, height) : rand(-height * 0.12, -18),
       size,
-      vy: kind === 'heart' ? rand(0.38, 0.82) : rand(0.42, 0.98),
-      vx: rand(-0.18, 0.18),
-      swayAmp: rand(0.28, 0.85),
+      vy:
+        kind === 'petal'
+          ? rand(0.36, 0.78)
+          : kind === 'clover'
+            ? rand(0.38, 0.8)
+            : kind === 'heart'
+              ? rand(0.38, 0.8)
+              : rand(0.42, 0.96),
+      vx: kind === 'petal' ? rand(-0.26, 0.28) : rand(-0.18, 0.18),
+      swayAmp: kind === 'petal' ? rand(0.45, 1.05) : rand(0.28, 0.82),
       swaySpeed: rand(0.008, 0.022),
       phase: rand(0, Math.PI * 2),
-      rot: rand(-0.6, 0.6),
-      rotSpeed: kind === 'snow-crystal' ? rand(-0.012, 0.012) : rand(-0.008, 0.008),
-      alpha: kind === 'heart' ? rand(0.46, 0.76) : kind === 'snow-crystal' ? rand(0.55, 0.85) : rand(0.55, 0.88),
-      color:
-        kind === 'heart'
-          ? HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)]
-          : SNOW_CRYSTAL_COLORS[Math.floor(Math.random() * SNOW_CRYSTAL_COLORS.length)],
+      flutter: rand(0, Math.PI * 2),
+      flutterSpeed: rand(0.018, 0.042),
+      rot: rand(-Math.PI, Math.PI),
+      rotSpeed:
+        kind === 'petal'
+          ? rand(-0.016, 0.016)
+          : kind === 'clover'
+            ? rand(-0.011, 0.011)
+            : kind === 'snow-crystal'
+              ? rand(-0.012, 0.012)
+              : rand(-0.008, 0.008),
+      alpha:
+        kind === 'petal'
+          ? rand(0.62, 0.88)
+          : kind === 'clover'
+            ? rand(0.55, 0.82)
+            : kind === 'heart'
+              ? rand(0.48, 0.76)
+              : rand(0.56, 0.86),
+      color,
+      colorTip,
     };
   }
 
   function targetCount() {
-    return width < 640 ? 22 : 38;
+    return width < 640 ? 24 : 44;
   }
 
   function resize() {
@@ -2973,7 +3021,7 @@ function initAmbientSnowHearts() {
     const s = p.size;
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
+    ctx.rotate(p.rot * 0.35);
     ctx.globalAlpha = p.alpha;
     ctx.fillStyle = p.color;
     ctx.beginPath();
@@ -2983,6 +3031,75 @@ function initAmbientSnowHearts() {
     ctx.bezierCurveTo(s * 0.32, s * 1.12, s * 0.95, s * 0.82, s * 0.95, s * 0.38);
     ctx.bezierCurveTo(s * 0.95, -s * 0.15, 0, -s * 0.15, 0, s * 0.35);
     ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPetal(p) {
+    const s = p.size;
+    const flutterScale = 0.58 + 0.42 * Math.abs(Math.cos(p.flutter));
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.scale(flutterScale, 1);
+    ctx.globalAlpha = p.alpha;
+
+    const grad = ctx.createLinearGradient(0, s, 0, -s);
+    grad.addColorStop(0, p.color);
+    grad.addColorStop(1, p.colorTip || '#fde4ec');
+
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = 'rgba(232, 138, 164, 0.32)';
+    ctx.lineWidth = 0.7;
+
+    ctx.beginPath();
+    ctx.moveTo(0, s);
+    ctx.bezierCurveTo(-s * 0.78, s * 0.52, -s * 0.86, -s * 0.54, -s * 0.24, -s * 0.96);
+    ctx.quadraticCurveTo(-s * 0.08, -s * 1.02, 0, -s * 0.72);
+    ctx.quadraticCurveTo(s * 0.08, -s * 1.02, s * 0.24, -s * 0.96);
+    ctx.bezierCurveTo(s * 0.86, -s * 0.54, s * 0.78, s * 0.52, 0, s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawClover(p) {
+    const s = p.size;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.globalAlpha = p.alpha;
+
+    // 줄기 (아래쪽 잎 사이로 자연스럽게 휘어진 곡선)
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = Math.max(1.15, s * 0.14);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.08);
+    ctx.quadraticCurveTo(-s * 0.14, s * 0.78, s * 0.24, s * 1.38);
+    ctx.stroke();
+
+    // 서로 간격이 또렷한 하트 모양 잎 4장
+    ctx.fillStyle = p.color;
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate(Math.PI / 4 + i * (Math.PI / 2));
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.12);
+      ctx.bezierCurveTo(-s * 0.28, -s * 0.32, -s * 0.56, -s * 0.82, -s * 0.22, -s * 1.02);
+      ctx.quadraticCurveTo(-s * 0.06, -s * 1.08, 0, -s * 0.82);
+      ctx.quadraticCurveTo(s * 0.06, -s * 1.08, s * 0.22, -s * 1.02);
+      ctx.bezierCurveTo(s * 0.56, -s * 0.82, s * 0.28, -s * 0.32, 0, -s * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 중심 연결점
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.14, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -3002,6 +3119,7 @@ function initAmbientSnowHearts() {
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       p.phase += p.swaySpeed * dt;
+      p.flutter += p.flutterSpeed * dt;
       p.x += (p.vx + Math.sin(p.phase) * p.swayAmp) * dt;
       p.y += p.vy * dt;
       p.rot += p.rotSpeed * dt;
@@ -3010,10 +3128,12 @@ function initAmbientSnowHearts() {
         particles[i] = createParticle(false);
         continue;
       }
-      if (p.x < -20) p.x = width + 20;
-      else if (p.x > width + 20) p.x = -20;
+      if (p.x < -24) p.x = width + 24;
+      else if (p.x > width + 24) p.x = -24;
 
-      if (p.kind === 'heart') drawHeart(p);
+      if (p.kind === 'petal') drawPetal(p);
+      else if (p.kind === 'clover') drawClover(p);
+      else if (p.kind === 'heart') drawHeart(p);
       else if (p.kind === 'snow-crystal') drawSnowCrystal(p);
       else drawSnowDot(p);
     }
@@ -3023,7 +3143,7 @@ function initAmbientSnowHearts() {
 
   function updateToggleUI() {
     if (!toggleBtn) return;
-    toggleBtn.textContent = enabled ? '❄♡ 효과 켜짐' : '❄♡ 효과 꺼짐';
+    toggleBtn.textContent = enabled ? '❄♡🌸🍀 효과 켜짐' : '❄♡🌸🍀 효과 꺼짐';
     toggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     toggleBtn.classList.toggle('is-off', !enabled);
   }
