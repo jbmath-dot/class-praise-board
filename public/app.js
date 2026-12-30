@@ -2829,7 +2829,264 @@ function bindGlobalEvents() {
   });
 }
 
+// ==========================================================
+// 눈 & 작은 하트 배경 효과
+// ==========================================================
+
+function initAmbientSnowHearts() {
+  const canvas = document.getElementById('ambientFxCanvas');
+  const toggleBtn = document.getElementById('ambientFxToggle');
+  if (!canvas || !canvas.getContext) return;
+
+  const ctx = canvas.getContext('2d');
+  const STORAGE_KEY = 'class_praise_ambient_fx';
+  const prefersReduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let enabled = !prefersReduced;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'on') enabled = true;
+    else if (saved === 'off') enabled = false;
+  } catch {
+    // localStorage 접근 불가 환경 무시
+  }
+
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let particles = [];
+  let rafId = null;
+  let lastTime = 0;
+
+  const SNOW_CRYSTAL_COLORS = ['#9cc3e4', '#8eb9df', '#adcfe9'];
+  const HEART_COLORS = ['#f08ca0', '#f4a3b5', '#f3a48d', '#e88298'];
+
+  function rand(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function createParticle(randomY) {
+    const roll = Math.random();
+    let kind = 'snow-dot';
+    if (roll < 0.35) kind = 'heart';
+    else if (roll < 0.68) kind = 'snow-crystal';
+
+    const size =
+      kind === 'heart'
+        ? rand(4.8, 8.2)
+        : kind === 'snow-crystal'
+          ? rand(4.8, 8.4)
+          : rand(2.4, 4.5);
+
+    return {
+      kind,
+      x: rand(0, width),
+      y: randomY ? rand(-20, height) : rand(-height * 0.12, -16),
+      size,
+      vy: kind === 'heart' ? rand(0.38, 0.82) : rand(0.42, 0.98),
+      vx: rand(-0.18, 0.18),
+      swayAmp: rand(0.28, 0.85),
+      swaySpeed: rand(0.008, 0.022),
+      phase: rand(0, Math.PI * 2),
+      rot: rand(-0.6, 0.6),
+      rotSpeed: kind === 'snow-crystal' ? rand(-0.012, 0.012) : rand(-0.008, 0.008),
+      alpha: kind === 'heart' ? rand(0.46, 0.76) : kind === 'snow-crystal' ? rand(0.55, 0.85) : rand(0.55, 0.88),
+      color:
+        kind === 'heart'
+          ? HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)]
+          : SNOW_CRYSTAL_COLORS[Math.floor(Math.random() * SNOW_CRYSTAL_COLORS.length)],
+    };
+  }
+
+  function targetCount() {
+    return width < 640 ? 22 : 38;
+  }
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(width * dpr));
+    canvas.height = Math.max(1, Math.floor(height * dpr));
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const desired = targetCount();
+    if (particles.length === 0) {
+      for (let i = 0; i < desired; i++) particles.push(createParticle(true));
+    } else if (particles.length < desired) {
+      while (particles.length < desired) particles.push(createParticle(true));
+    } else if (particles.length > desired) {
+      particles.length = desired;
+    }
+  }
+
+  function drawSnowDot(p) {
+    ctx.save();
+    ctx.globalAlpha = p.alpha;
+    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    grad.addColorStop(0.55, 'rgba(218, 236, 250, 0.88)');
+    grad.addColorStop(1, 'rgba(156, 195, 228, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSnowCrystal(p) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.globalAlpha = p.alpha;
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = Math.max(1, p.size * 0.17);
+    ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+    ctx.shadowBlur = 2;
+
+    const r = p.size;
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -r);
+      ctx.moveTo(0, -r * 0.58);
+      ctx.lineTo(-r * 0.24, -r * 0.78);
+      ctx.moveTo(0, -r * 0.58);
+      ctx.lineTo(r * 0.24, -r * 0.78);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHeart(p) {
+    const s = p.size;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.35);
+    ctx.bezierCurveTo(0, -s * 0.15, -s * 0.95, -s * 0.15, -s * 0.95, s * 0.38);
+    ctx.bezierCurveTo(-s * 0.95, s * 0.82, -s * 0.32, s * 1.12, 0, s * 1.42);
+    ctx.bezierCurveTo(s * 0.32, s * 1.12, s * 0.95, s * 0.82, s * 0.95, s * 0.38);
+    ctx.bezierCurveTo(s * 0.95, -s * 0.15, 0, -s * 0.15, 0, s * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function step(now) {
+    if (!enabled || document.hidden) {
+      rafId = null;
+      return;
+    }
+
+    if (!lastTime) lastTime = now;
+    const dt = Math.min((now - lastTime) / 16.6667, 2.5);
+    lastTime = now;
+
+    ctx.clearRect(0, 0, width, height);
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.phase += p.swaySpeed * dt;
+      p.x += (p.vx + Math.sin(p.phase) * p.swayAmp) * dt;
+      p.y += p.vy * dt;
+      p.rot += p.rotSpeed * dt;
+
+      if (p.y > height + p.size * 2.5) {
+        particles[i] = createParticle(false);
+        continue;
+      }
+      if (p.x < -20) p.x = width + 20;
+      else if (p.x > width + 20) p.x = -20;
+
+      if (p.kind === 'heart') drawHeart(p);
+      else if (p.kind === 'snow-crystal') drawSnowCrystal(p);
+      else drawSnowDot(p);
+    }
+
+    rafId = window.requestAnimationFrame(step);
+  }
+
+  function updateToggleUI() {
+    if (!toggleBtn) return;
+    toggleBtn.textContent = enabled ? '❄♡ 효과 켜짐' : '❄♡ 효과 꺼짐';
+    toggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    toggleBtn.classList.toggle('is-off', !enabled);
+  }
+
+  function startLoop() {
+    if (rafId !== null) return;
+    canvas.style.display = '';
+    lastTime = 0;
+    rafId = window.requestAnimationFrame(step);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    ctx.clearRect(0, 0, width, height);
+    canvas.style.display = 'none';
+  }
+
+  function applyState() {
+    updateToggleUI();
+    if (enabled) {
+      resize();
+      startLoop();
+    } else {
+      stopLoop();
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      enabled = !enabled;
+      try {
+        localStorage.setItem(STORAGE_KEY, enabled ? 'on' : 'off');
+      } catch {
+        // 무시
+      }
+      applyState();
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    if (enabled) resize();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!enabled) return;
+    if (document.hidden) {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else {
+      startLoop();
+    }
+  });
+
+  applyState();
+}
+
 (async function init() {
   bindGlobalEvents();
+  initAmbientSnowHearts();
   await navigate('home');
 })();
