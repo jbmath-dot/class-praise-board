@@ -177,6 +177,19 @@ async function navigate(view, params = {}) {
     }
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (
+      view === 'student' &&
+      !params.skipGuide &&
+      state.session &&
+      state.session.role === 'student' &&
+      state.studentBoard &&
+      state.studentBoard.isOwner
+    ) {
+      openBoardGuideModal();
+    } else if (view !== 'student') {
+      closeBoardGuideModal();
+    }
   } catch (err) {
     showToast(err.message, 'error');
     if (view === 'student') {
@@ -602,6 +615,11 @@ function renderStudentView(container) {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         ${
+          isSelf
+            ? `<button id="openBoardGuideBtn" class="btn btn-secondary btn-sm" type="button">? 이용 가이드</button>`
+            : ''
+        }
+        ${
           canViewBoard
             ? `<button id="printBoardBtn" class="btn btn-primary btn-sm" type="button">이 페이지 인쇄하기</button>`
             : ''
@@ -770,6 +788,7 @@ function renderStudentView(container) {
 
   document.getElementById('backHomeBtn')?.addEventListener('click', () => navigate('home'));
   document.getElementById('backAdminBtn')?.addEventListener('click', () => navigate('admin'));
+  document.getElementById('openBoardGuideBtn')?.addEventListener('click', () => openBoardGuideModal());
   document.getElementById('printBoardBtn')?.addEventListener('click', () => {
     document.body.classList.remove('printing-bulk');
     window.print();
@@ -789,7 +808,7 @@ function renderStudentView(container) {
           : '내 칭찬 보드를 비공개(나만 보기)로 변경했어요.',
         'success'
       );
-      await navigate('student', { studentId: student.id });
+      await navigate('student', { studentId: student.id, skipGuide: true });
     } catch (err) {
       showToast(err.message, 'error');
       e.target.checked = !nextPublic;
@@ -812,7 +831,7 @@ function renderStudentView(container) {
             : '이 메시지를 다시 친구들에게 보이도록 설정했습니다.',
           'success'
         );
-        await navigate('student', { studentId: student.id });
+        await navigate('student', { studentId: student.id, skipGuide: true });
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -2968,6 +2987,24 @@ function renderAuthFormInto(body, tab, isModal) {
 }
 
 // ==========================================================
+// 내 칭찬 보드 다루기 가이드 팝업 제어
+// ==========================================================
+
+function openBoardGuideModal() {
+  const modal = document.getElementById('boardGuideModal');
+  const body = document.getElementById('boardGuideModalBody');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  if (body) body.scrollTop = 0;
+}
+
+function closeBoardGuideModal() {
+  const modal = document.getElementById('boardGuideModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+}
+
+// ==========================================================
 // 초기화
 // ==========================================================
 
@@ -2993,6 +3030,17 @@ function bindGlobalEvents() {
   document.getElementById('tabTeacherLogin').addEventListener('click', () => {
     state.authModalTab = 'teacher';
     renderAuthModalBody();
+  });
+
+  document.getElementById('closeBoardGuideModal')?.addEventListener('click', closeBoardGuideModal);
+  document.getElementById('confirmBoardGuideBtn')?.addEventListener('click', closeBoardGuideModal);
+  document.getElementById('boardGuideModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'boardGuideModal') closeBoardGuideModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeBoardGuideModal();
+    }
   });
 
   window.addEventListener('afterprint', () => {
