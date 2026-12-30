@@ -1080,8 +1080,9 @@ button {
   }
 }
 
-.sticky-flip-card.is-hidden-by-owner {
-  opacity: 0.62;
+.sticky-flip-card.is-hidden-by-owner .sticky-arch-dome,
+.sticky-flip-card.is-hidden-by-owner .sticky-arch-body {
+  opacity: 0.64;
   filter: saturate(0.55);
 }
 
