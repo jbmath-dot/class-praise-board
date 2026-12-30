@@ -179,6 +179,11 @@ async function navigate(view, params = {}) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (err) {
     showToast(err.message, 'error');
+    if (view === 'student') {
+      state.view = 'home';
+      state.studentBoard = null;
+      render();
+    }
   }
 }
 
@@ -350,17 +355,21 @@ function renderHomeView(container) {
   const isTeacher = state.session && state.session.role === 'teacher';
   const myId = isStudent ? state.session.student.id : null;
 
-  const totalFriends = isStudent ? Math.max(0, state.students.length - 1) : state.students.length;
-  const writtenFriendsCount = isStudent
-    ? state.students.filter((s) => s.id !== myId && s.myTopics.length > 0).length
-    : 0;
+  const myStudent = isStudent ? state.students.find((s) => s.id === myId) : null;
+  const publicFriends = isStudent
+    ? state.students.filter((s) => s.id !== myId && s.isBoardPublic)
+    : [];
+  const displayedStudents = isStudent
+    ? [...(myStudent ? [myStudent] : []), ...publicFriends]
+    : state.students;
+  const totalPublicForTeacher = state.students.filter((s) => s.isBoardPublic).length;
 
   container.innerHTML = `
     <section class="hero-banner">
       <div>
         <h1 class="hero-title">${escapeHtml(state.settings.className)} 칭찬 보드</h1>
         <p class="hero-desc">
-          한 해 동안 함께한 친구들에게 따뜻한 칭찬과 고마움을 남겨 보세요. 선생님 검수를 마친 메시지는 내 칭찬 보드에서 확인할 수 있으며, 친구 공개 여부도 직접 결정할 수 있어요.
+          한 해 동안 함께한 친구들에게 따뜻한 칭찬과 고마움을 남겨 보세요. 선생님 검수를 마친 메시지는 내 칭찬 보드에서 확인할 수 있으며, <strong>보드를 공개한 친구의 칭찬 보드만</strong> 아래 목록에서 들어가 볼 수 있어요.
         </p>
         <div class="hero-actions">
           ${
@@ -380,27 +389,33 @@ function renderHomeView(container) {
     <section>
       <div class="section-header">
         <div>
-          <h2 class="section-title">우리 반 학생별 페이지</h2>
+          <h2 class="section-title">${isStudent ? '내 보드 · 공개된 친구 칭찬 보드' : '우리 반 학생별 페이지'}</h2>
           <p class="section-sub">
             ${
               isStudent
-                ? `친구를 선택해 들어가 글을 남길 수 있어요. (${writtenFriendsCount}/${totalFriends}명의 친구에게 메시지 작성 중)`
-                : '학생 카드를 눌러 개별 칭찬 페이지로 들어가 보세요.'
+                ? publicFriends.length > 0
+                  ? `칭찬 보드를 공개한 친구 ${publicFriends.length}명의 페이지에 들어가 볼 수 있어요. 다른 친구에게 글을 남기려면 [칭찬 쓰기]를 이용하세요.`
+                  : '내 칭찬 보드와 공개 설정을 켠 친구의 보드만 이곳에 표시됩니다. 친구에게 글을 남기려면 [칭찬 쓰기]를 이용하세요.'
+                : `학생 카드를 눌러 개별 칭찬 페이지로 들어가 보세요. (현재 친구 공개 ${totalPublicForTeacher}/${state.students.length}명)`
             }
           </p>
         </div>
-        <div class="topic-legend" style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-secondary);">
-          ${state.topics
-            .map(
-              (t) =>
-                `<span style="display:inline-flex;align-items:center;gap:5px;"><span class="topic-dot filled dot-${t.color}"></span>${escapeHtml(t.shortLabel)}</span>`
-            )
-            .join('')}
-        </div>
+        ${
+          isStudent && publicFriends.length > 0
+            ? `<div class="topic-legend" style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-secondary);">
+                ${state.topics
+                  .map(
+                    (t) =>
+                      `<span style="display:inline-flex;align-items:center;gap:5px;"><span class="topic-dot filled dot-${t.color}"></span>${escapeHtml(t.shortLabel)}</span>`
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
       </div>
 
       <div class="student-grid" id="homeStudentGrid">
-        ${state.students
+        ${displayedStudents
           .map((s) => {
             const isSelf = myId === s.id;
             const dotsHtml = state.topics
@@ -415,23 +430,16 @@ function renderHomeView(container) {
             if (isSelf) {
               metaText = `내 칭찬 보드 보기 (${s.visibleCount ?? 0}개)`;
               boardBadge = s.isBoardPublic
-                ? '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">공개 중</span>'
+                ? '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">나 · 공개 중</span>'
                 : '<span class="self-tag">나 · 비공개</span>';
             } else if (isTeacher) {
               metaText = `검수 ON 포스트잇 ${s.visibleCount ?? 0}개`;
               boardBadge = s.isBoardPublic
                 ? '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">친구 공개</span>'
-                : '';
+                : '<span class="self-tag">비공개</span>';
             } else if (isStudent) {
-              if (s.isBoardPublic) {
-                boardBadge = '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">보드 공개</span>';
-                metaText = `공개 보드 ${s.visibleCount ?? 0}개 · 내가 쓴 주제 ${s.myTopics.length}/${state.topics.length}`;
-              } else {
-                metaText =
-                  s.myTopics.length > 0
-                    ? `내가 남긴 주제 ${s.myTopics.length}/${state.topics.length}`
-                    : '아직 작성한 글이 없어요';
-              }
+              boardBadge = '<span class="self-tag" style="background:var(--accent-soft);color:var(--accent);">보드 공개</span>';
+              metaText = `공개 보드 ${s.visibleCount ?? 0}개 · 내가 쓴 주제 ${s.myTopics.length}/${state.topics.length}`;
             }
 
             return `
@@ -448,12 +456,33 @@ function renderHomeView(container) {
           })
           .join('')}
       </div>
+
+      ${
+        isStudent && publicFriends.length === 0
+          ? `
+            <div class="card" style="margin-top:16px;padding:24px;text-align:center;background:var(--bg-subtle);border-style:dashed;">
+              <p style="margin:0 0 8px;font-size:15px;font-weight:700;color:var(--ink-primary);">
+                아직 칭찬 보드를 공개한 친구가 없어요
+              </p>
+              <p style="margin:0 0 14px;font-size:13.5px;color:var(--ink-secondary);word-break:keep-all;">
+                친구가 자신의 칭찬 보드에서 공개 스위치를 켜면 이곳에 카드가 나타나 들어가 볼 수 있습니다.
+              </p>
+              ${
+                state.settings.allowWriting
+                  ? '<button id="emptyHomeWriteBtn" class="btn btn-primary btn-sm" type="button">친구에게 칭찬 쓰러 가기</button>'
+                  : ''
+              }
+            </div>
+          `
+          : ''
+      }
     </section>
   `;
 
   document.getElementById('heroStudentLogin')?.addEventListener('click', () => openAuthModal('student'));
   document.getElementById('heroTeacherLogin')?.addEventListener('click', () => openAuthModal('teacher'));
   document.getElementById('heroWriteBtn')?.addEventListener('click', () => navigate('write'));
+  document.getElementById('emptyHomeWriteBtn')?.addEventListener('click', () => navigate('write'));
   document.getElementById('heroMyBtn')?.addEventListener('click', () => navigate('my-messages'));
   document.getElementById('heroMyBoardBtn')?.addEventListener('click', () => {
     if (myId) navigate('student', { studentId: myId });
@@ -539,7 +568,7 @@ function renderStudentView(container) {
   container.innerHTML = `
     <div class="section-header no-print" style="margin-bottom:18px;">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <button id="backHomeBtn" class="btn btn-secondary btn-sm" type="button">← 전체 친구 목록</button>
+        <button id="backHomeBtn" class="btn btn-secondary btn-sm" type="button">${isTeacher ? '← 전체 학생 목록' : '← 칭찬 보드 목록'}</button>
         ${isTeacher ? '<button id="backAdminBtn" class="btn btn-secondary btn-sm" type="button">교사 대시보드로</button>' : ''}
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">

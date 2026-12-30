@@ -308,8 +308,13 @@ app.get('/api/students/:id/board', async (req, res) => {
   const isOwner = isStudent && session.studentId === recipientId;
   const isBoardPublic = Number(student.is_board_public) === 1;
 
-  // 본인·교사는 검수 ON 메시지를 항상 열람 가능; 다른 친구는 당사자가 공개(is_board_public=1)한 경우에만 열람 가능
+  // 본인·교사는 검수 ON 메시지를 항상 열람 가능; 다른 친구는 당사자가 공개(is_board_public=1)한 경우에만 입장·열람 가능
   const canViewBoard = isTeacher || isOwner || isBoardPublic;
+  if (isStudent && !isOwner && !isBoardPublic) {
+    return res.status(403).json({
+      error: '칭찬 보드를 공개한 친구의 페이지만 들어가 볼 수 있어요.',
+    });
+  }
 
   let publicMessages = [];
   if (canViewBoard) {
