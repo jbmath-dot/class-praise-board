@@ -223,11 +223,23 @@ async function initDb() {
     }
   }
 
+  const DEFAULT_TEACHER_NOTE_TITLE = '2학년 1반, 올 한 해도 참 고마웠다!';
+  const DEFAULT_TEACHER_NOTE_CONTENT = [
+    '솔직히 고백할게. 올해 우리 반, 조용할 날이 별로 없었지? 각자 개성이 어찌나 뚜렷한지 쉬는 시간마다 웃음이 끊이질 않았고, 가끔 티격태격할 때도 있었지만 결국엔 서로를 제일 먼저 챙기던 너희였어.',
+    '체육대회와 축제, 체험학습에서 하나로 뭉쳐 눈을 반짝이던 순간도, 보이지 않는 곳에서 묵묵히 자기 자리를 지켜 주던 성실한 모습도 선생님은 다 기억하고 있단다.',
+    '아래에 붙은 포스트잇을 하나씩 읽어 보렴. 우리가 건넨 작은 칭찬과 고마움 한마디가 누군가에겐 힘든 날을 버티게 하는 가장 단단한 힘이 되거든. 앞으로 어떤 길을 가든, 남의 좋은 점을 먼저 발견하고 따뜻하게 말해 줄 줄 아는 멋진 사람으로 자라길 바랄게. 2학년 1반에서 너희와 함께여서 선생님도 정말 행복했어!',
+  ].join('\n\n');
+  const DEFAULT_TEACHER_NOTE_SIGN = 'From. 언제나 너희 편인 담임선생님';
+
   const defaultSettings = {
     class_name: '2026학년도 2학년 1반',
     is_public: '0',
     allow_writing: '1',
     teacher_password: process.env.TEACHER_PASSWORD || '1234',
+    teacher_note_enabled: '1',
+    teacher_note_title: DEFAULT_TEACHER_NOTE_TITLE,
+    teacher_note_content: DEFAULT_TEACHER_NOTE_CONTENT,
+    teacher_note_sign: DEFAULT_TEACHER_NOTE_SIGN,
   };
 
   for (const [k, v] of Object.entries(defaultSettings)) {
@@ -338,6 +350,12 @@ async function getSettings() {
     isPublic: map.is_public === '1',
     allowWriting: map.allow_writing !== '0',
     teacherPassword: map.teacher_password || '1234',
+    teacherNote: {
+      enabled: map.teacher_note_enabled !== '0',
+      title: map.teacher_note_title ?? '2학년 1반, 올 한 해도 참 고마웠다!',
+      content: map.teacher_note_content ?? '',
+      sign: map.teacher_note_sign ?? 'From. 언제나 너희 편인 담임선생님',
+    },
   };
 }
 

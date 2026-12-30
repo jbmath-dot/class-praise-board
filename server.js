@@ -159,6 +159,7 @@ app.get('/api/bootstrap', async (req, res) => {
       className: settings.className,
       isPublic: settings.isPublic,
       allowWriting: settings.allowWriting,
+      teacherNote: settings.teacherNote,
     },
     topics: TOPICS,
     session:
@@ -589,6 +590,7 @@ app.get('/api/admin/overview', requireTeacher, async (req, res) => {
       className: settings.className,
       isPublic: settings.isPublic,
       allowWriting: settings.allowWriting,
+      teacherNote: settings.teacherNote,
     },
     topics: TOPICS,
     students: students.map((s) => ({
@@ -665,7 +667,16 @@ app.delete('/api/admin/messages/:id', requireTeacher, async (req, res) => {
 });
 
 app.patch('/api/admin/settings', requireTeacher, async (req, res) => {
-  const { className, isPublic, allowWriting, teacherPassword } = req.body || {};
+  const {
+    className,
+    isPublic,
+    allowWriting,
+    teacherPassword,
+    teacherNoteEnabled,
+    teacherNoteTitle,
+    teacherNoteContent,
+    teacherNoteSign,
+  } = req.body || {};
   if (typeof className === 'string' && className.trim()) {
     await updateSetting('class_name', className.trim());
   }
@@ -678,6 +689,18 @@ app.patch('/api/admin/settings', requireTeacher, async (req, res) => {
   if (typeof teacherPassword === 'string' && teacherPassword.trim().length >= 4) {
     await updateSetting('teacher_password', teacherPassword.trim());
   }
+  if (typeof teacherNoteEnabled === 'boolean') {
+    await updateSetting('teacher_note_enabled', teacherNoteEnabled ? '1' : '0');
+  }
+  if (typeof teacherNoteTitle === 'string') {
+    await updateSetting('teacher_note_title', teacherNoteTitle.trim());
+  }
+  if (typeof teacherNoteContent === 'string') {
+    await updateSetting('teacher_note_content', teacherNoteContent.trim());
+  }
+  if (typeof teacherNoteSign === 'string') {
+    await updateSetting('teacher_note_sign', teacherNoteSign.trim());
+  }
   const updated = await getSettings();
   res.json({
     ok: true,
@@ -685,6 +708,7 @@ app.patch('/api/admin/settings', requireTeacher, async (req, res) => {
       className: updated.className,
       isPublic: updated.isPublic,
       allowWriting: updated.allowWriting,
+      teacherNote: updated.teacherNote,
     },
   });
 });
@@ -891,6 +915,7 @@ app.get('/api/admin/print-all', requireTeacher, async (req, res) => {
 
   res.json({
     className: settings.className,
+    teacherNote: settings.teacherNote,
     topics: TOPICS,
     boards: students.map((s) => ({
       student: { id: Number(s.id), student_number: Number(s.student_number), name: s.name },

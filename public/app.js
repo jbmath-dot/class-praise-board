@@ -500,6 +500,35 @@ function renderHomeView(container) {
 // 포스트잇 보드 HTML 생성 (단일 & 일괄 인쇄 공용)
 // ==========================================================
 
+function buildTeacherSpecialNoteHtml(teacherNote) {
+  if (!teacherNote || !teacherNote.enabled) return '';
+  const title = (teacherNote.title || '').trim();
+  const content = (teacherNote.content || '').trim();
+  const sign = (teacherNote.sign || '').trim();
+  if (!title && !content) return '';
+
+  return `
+    <div class="teacher-special-note-wrap">
+      <article class="teacher-special-note" aria-label="담임선생님의 전체 메시지">
+        <div class="teacher-special-note-inner">
+          <div class="teacher-special-note-head">
+            <span class="teacher-special-badge">✦ 담임선생님의 한마디</span>
+            ${title ? `<h2 class="teacher-special-title">${escapeHtml(title)}</h2>` : ''}
+          </div>
+          ${content ? `<p class="teacher-special-body">${escapeHtml(content)}</p>` : ''}
+          ${
+            sign
+              ? `<div class="teacher-special-footer">
+                  <span class="teacher-special-sign">${escapeHtml(sign)}</span>
+                </div>`
+              : ''
+          }
+        </div>
+      </article>
+    </div>
+  `;
+}
+
 function buildStickyNoteHtml(msg, index, options = {}) {
   const topic = getTopicById(msg.topic);
   const jitter = getNoteJitter(msg.id, index);
@@ -626,6 +655,8 @@ function renderStudentView(container) {
           }
         </div>
       </div>
+
+      ${canViewBoard ? buildTeacherSpecialNoteHtml(state.settings.teacherNote) : ''}
 
       ${
         canViewBoard
@@ -2544,33 +2575,142 @@ async function renderAdminQrTab(panel, data) {
 }
 
 function renderAdminSettingsTab(panel, data) {
-  panel.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;">
-      <section class="card">
-        <h2 class="section-title" style="margin-bottom:14px;">학급 이름 및 비밀번호 설정</h2>
-        <form id="settingsForm" style="display:grid;gap:14px;">
-          <div>
-            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">학급 이름</label>
-            <input id="settingClassName" class="input" type="text" value="${escapeHtml(data.settings.className)}" required />
-          </div>
-          <div>
-            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">새 교사 비밀번호 (변경 시에만 입력, 4자 이상)</label>
-            <input id="settingTeacherPw" class="input" type="password" placeholder="변경하지 않으려면 비워두세요" />
-          </div>
-          <button class="btn btn-primary btn-sm" type="submit" style="justify-self:start;">설정 저장</button>
-        </form>
-      </section>
+  const tn = data.settings.teacherNote || {
+    enabled: true,
+    title: '2학년 1반, 올 한 해도 참 고마웠다!',
+    content: '',
+    sign: 'From. 언제나 너희 편인 담임선생님',
+  };
 
+  panel.innerHTML = `
+    <div style="display:grid;gap:18px;">
       <section class="card">
-        <h2 class="section-title" style="margin-bottom:10px;">데이터 관리</h2>
-        <p class="section-sub" style="margin-bottom:16px;">실제 학급 활동을 새로 시작하거나 체험용 샘플 데이터를 복원할 수 있습니다.</p>
-        <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
-          <button id="resetMessagesBtn" class="btn btn-danger btn-sm" type="button">모든 메시지 비우기 (학생 명단 유지)</button>
-          <button id="seedDemoBtn" class="btn btn-secondary btn-sm" type="button">체험용 샘플 데이터(8명 + 예시 메시지) 복원</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <h2 class="section-title" style="margin-bottom:4px;">담임선생님 전체 특별 포스트잇 설정</h2>
+            <p class="section-sub" style="margin:0;">모든 학생의 개별 칭찬 보드 상단과 A4 인쇄물에 공통으로 붙는 담임교사 특별 포스트잇입니다.</p>
+          </div>
+          <label class="toggle-switch" style="background:var(--bg-subtle);padding:9px 14px;border-radius:12px;border:1px solid var(--border);">
+            <input type="checkbox" id="settingTeacherNoteEnabled" ${tn.enabled ? 'checked' : ''} />
+            <span class="toggle-track"></span>
+            <span id="teacherNoteToggleLabel" class="toggle-label-text ${tn.enabled ? 'toggle-on-text' : 'toggle-off-text'}" style="min-width:92px;">
+              ${tn.enabled ? '보드 상단 노출 ON' : '노출 꺼짐 OFF'}
+            </span>
+          </label>
+        </div>
+
+        <form id="teacherNoteForm" style="display:grid;gap:14px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+            <div>
+              <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">제목</label>
+              <input id="settingTeacherNoteTitle" class="input" type="text" value="${escapeHtml(tn.title || '')}" placeholder="예: 2학년 1반, 올 한 해도 참 고마웠다!" />
+            </div>
+            <div>
+              <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">서명 (보낸 사람)</label>
+              <input id="settingTeacherNoteSign" class="input" type="text" value="${escapeHtml(tn.sign || '')}" placeholder="예: From. 언제나 너희 편인 담임선생님" />
+            </div>
+          </div>
+
+          <div>
+            <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">전체 메시지 본문 (줄바꿈으로 문단 구분 가능)</label>
+            <textarea id="settingTeacherNoteContent" class="textarea" rows="7" placeholder="학생들에게 전할 따뜻한 메시지를 입력해 주세요.">${escapeHtml(tn.content || '')}</textarea>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" type="submit">특별 포스트잇 저장</button>
+            <span style="font-size:12.5px;color:var(--ink-muted);">저장 즉시 모든 학생 보드 상단과 A4 인쇄물에 반영됩니다.</span>
+          </div>
+        </form>
+
+        <div style="margin-top:20px;padding-top:18px;border-top:1px dashed var(--border-strong);">
+          <div style="font-size:13px;font-weight:700;color:var(--ink-secondary);margin-bottom:8px;">실제 학생 보드 상단 미리보기</div>
+          <div id="teacherNotePreviewBox" style="background:#f6f3ec;border:1px solid #e4dfd2;border-radius:14px;padding:12px 16px;">
+            ${
+              tn.enabled
+                ? buildTeacherSpecialNoteHtml(tn)
+                : '<p style="margin:12px 0;text-align:center;font-size:13.5px;color:var(--ink-muted);">현재 노출이 꺼져(OFF) 있어 학생 보드에 표시되지 않습니다.</p>'
+            }
+          </div>
         </div>
       </section>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;">
+        <section class="card">
+          <h2 class="section-title" style="margin-bottom:14px;">학급 이름 및 비밀번호 설정</h2>
+          <form id="settingsForm" style="display:grid;gap:14px;">
+            <div>
+              <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">학급 이름</label>
+              <input id="settingClassName" class="input" type="text" value="${escapeHtml(data.settings.className)}" required />
+            </div>
+            <div>
+              <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;">새 교사 비밀번호 (변경 시에만 입력, 4자 이상)</label>
+              <input id="settingTeacherPw" class="input" type="password" placeholder="변경하지 않으려면 비워두세요" />
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit" style="justify-self:start;">설정 저장</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2 class="section-title" style="margin-bottom:10px;">데이터 관리</h2>
+          <p class="section-sub" style="margin-bottom:16px;">실제 학급 활동을 새로 시작하거나 체험용 샘플 데이터를 복원할 수 있습니다.</p>
+          <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
+            <button id="resetMessagesBtn" class="btn btn-danger btn-sm" type="button">모든 메시지 비우기 (학생 명단 유지)</button>
+            <button id="seedDemoBtn" class="btn btn-secondary btn-sm" type="button">체험용 샘플 데이터(8명 + 예시 메시지) 복원</button>
+          </div>
+        </section>
+      </div>
     </div>
   `;
+
+  const enabledInput = document.getElementById('settingTeacherNoteEnabled');
+  const titleInput = document.getElementById('settingTeacherNoteTitle');
+  const contentInput = document.getElementById('settingTeacherNoteContent');
+  const signInput = document.getElementById('settingTeacherNoteSign');
+  const previewBox = document.getElementById('teacherNotePreviewBox');
+  const toggleLabel = document.getElementById('teacherNoteToggleLabel');
+
+  function refreshTeacherNotePreview() {
+    const draft = {
+      enabled: enabledInput.checked,
+      title: titleInput.value,
+      content: contentInput.value,
+      sign: signInput.value,
+    };
+    toggleLabel.textContent = draft.enabled ? '보드 상단 노출 ON' : '노출 꺼짐 OFF';
+    toggleLabel.className = `toggle-label-text ${draft.enabled ? 'toggle-on-text' : 'toggle-off-text'}`;
+    if (!draft.enabled) {
+      previewBox.innerHTML =
+        '<p style="margin:12px 0;text-align:center;font-size:13.5px;color:var(--ink-muted);">현재 노출이 꺼져(OFF) 있어 학생 보드에 표시되지 않습니다.</p>';
+    } else {
+      previewBox.innerHTML =
+        buildTeacherSpecialNoteHtml(draft) ||
+        '<p style="margin:12px 0;text-align:center;font-size:13.5px;color:var(--ink-muted);">제목이나 본문을 입력하면 이곳에 미리보기가 나타납니다.</p>';
+    }
+  }
+
+  [enabledInput, titleInput, contentInput, signInput].forEach((el) => {
+    el.addEventListener('input', refreshTeacherNotePreview);
+    el.addEventListener('change', refreshTeacherNotePreview);
+  });
+
+  document.getElementById('teacherNoteForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/settings', {
+        method: 'PATCH',
+        body: {
+          teacherNoteEnabled: enabledInput.checked,
+          teacherNoteTitle: titleInput.value,
+          teacherNoteContent: contentInput.value,
+          teacherNoteSign: signInput.value,
+        },
+      });
+      showToast('담임선생님 특별 포스트잇이 저장되었습니다.', 'success');
+      await navigate('admin');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
   document.getElementById('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2623,6 +2763,7 @@ async function handleBulkPrint() {
   try {
     const data = await api('/api/admin/print-all');
     const root = document.getElementById('bulkPrintRoot');
+    const teacherNoteHtml = buildTeacherSpecialNoteHtml(data.teacherNote);
     root.innerHTML = data.boards
       .map(
         (b) => `
@@ -2635,6 +2776,7 @@ async function handleBulkPrint() {
               </div>
               <div class="board-meta-info">친구들이 남긴 따뜻한 메시지 ${b.messages.length}개</div>
             </div>
+            ${teacherNoteHtml}
             ${
               b.messages.length > 0
                 ? `<div class="sticky-board">
