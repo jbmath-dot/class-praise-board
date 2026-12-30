@@ -208,11 +208,11 @@ function renderHeader() {
     navAdmin?.classList.toggle('hidden', state.session.role !== 'teacher');
   }
 
-  if (state.settings.isPublic) {
-    badge.textContent = '칭찬 보드 공개 중';
+  if (state.settings.allowWriting) {
+    badge.textContent = '작성 진행 중';
     badge.className = `status-badge status-public ${!state.session ? 'hidden' : ''}`;
   } else {
-    badge.textContent = state.settings.allowWriting ? '작성 기간 (비공개)' : '검수 대기 중 (비공개)';
+    badge.textContent = '작성 마감';
     badge.className = `status-badge status-private ${!state.session ? 'hidden' : ''}`;
   }
 
@@ -360,11 +360,7 @@ function renderHomeView(container) {
       <div>
         <h1 class="hero-title">${escapeHtml(state.settings.className)} 칭찬 보드</h1>
         <p class="hero-desc">
-          ${
-            state.settings.isPublic
-              ? '선생님의 검수를 마친 따뜻한 포스트잇들이 공개되었어요! 친구의 이름을 눌러 칭찬 보드를 확인하고 인쇄해 보세요.'
-              : '한 해 동안 함께한 친구들에게 따뜻한 칭찬과 고마움을 남겨 보세요. 작성한 글은 선생님 확인 후 함께 공개됩니다.'
-          }
+          한 해 동안 함께한 친구들에게 따뜻한 칭찬과 고마움을 남겨 보세요. 선생님 검수를 마친 메시지는 내 칭찬 보드에서 확인할 수 있으며, 친구 공개 여부도 직접 결정할 수 있어요.
         </p>
         <div class="hero-actions">
           ${
@@ -1166,17 +1162,9 @@ function renderAdminView(container) {
               : `<span class="status-badge" style="background:var(--warm-soft);color:#9a4720;border:1px solid #eabaa1;">로컬 임시 저장 (DATABASE_URL 미설정)</span>`
           }
         </div>
-        <p class="section-sub">메시지 검수(ON/OFF), 학생별 작성 현황 확인, 공개 전환 및 행동특성 참고용 엑셀 다운로드</p>
+        <p class="section-sub">메시지 검수(ON/OFF), 교우관계 분석, 작성 현황 확인 및 행동특성 참고용 엑셀 다운로드</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <label class="toggle-switch card" style="padding:8px 13px;border-radius:10px;" title="켜면 학생들도 검수 ON된 포스트잇 보드를 볼 수 있습니다.">
-          <input type="checkbox" id="togglePublicMode" ${data.settings.isPublic ? 'checked' : ''} />
-          <span class="toggle-track"></span>
-          <span class="toggle-label-text ${data.settings.isPublic ? 'toggle-on-text' : 'toggle-off-text'}" style="min-width:74px;">
-            ${data.settings.isPublic ? '보드 공개 중' : '비공개 모드'}
-          </span>
-        </label>
-
         <label class="toggle-switch card" style="padding:8px 13px;border-radius:10px;" title="끄면 학생들이 새로 글을 쓰거나 수정할 수 없습니다.">
           <input type="checkbox" id="toggleAllowWriting" ${data.settings.allowWriting ? 'checked' : ''} />
           <span class="toggle-track"></span>
@@ -1200,7 +1188,7 @@ function renderAdminView(container) {
         <div class="stat-value">${data.stats.messageCount}개</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">검수 완료 ON (공개·출력·엑셀 포함)</div>
+        <div class="stat-label">검수 완료 ON (본인 열람·출력·엑셀 포함)</div>
         <div class="stat-value text-success">${data.stats.visibleCount}개</div>
       </div>
       <div class="stat-card">
@@ -1222,16 +1210,6 @@ function renderAdminView(container) {
 
     <div id="adminTabPanel"></div>
   `;
-
-  document.getElementById('togglePublicMode').addEventListener('change', async (e) => {
-    try {
-      await api('/api/admin/settings', { method: 'PATCH', body: { isPublic: e.target.checked } });
-      showToast(e.target.checked ? '학생별 칭찬 보드가 공개되었습니다!' : '비공개 모드로 전환되었습니다.', 'success');
-      await navigate('admin');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
 
   document.getElementById('toggleAllowWriting').addEventListener('change', async (e) => {
     try {
